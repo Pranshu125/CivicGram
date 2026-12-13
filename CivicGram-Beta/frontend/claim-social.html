@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0F2942" />
+  <title>Claim your CivicGram account</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg" />
+  <link rel="stylesheet" href="/static/css/civicgram.css?v=20261213c" />
+  <style>
+    body { display:grid; place-items:center; padding:24px; }
+    main { width:min(520px, 100%); padding:28px; border:1px solid var(--glass-border); border-radius:var(--radius-xl); background:var(--glass-elevated); backdrop-filter:var(--blur); box-shadow:var(--glass-shadow); }
+    label { display:block; margin:16px 0 6px; font-weight:700; }
+    input { width:100%; padding:12px 14px; border:1px solid var(--input-border); border-radius:var(--radius-md); color:var(--text-primary); background:var(--input-bg); font:inherit; }
+    button { margin-top:18px; padding:12px 18px; border:0; border-radius:999px; color:var(--accent-ink); background:var(--accent-solid); font:inherit; font-weight:700; cursor:pointer; }
+    #status { min-height:1.4em; color:var(--text-secondary); }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/static/logo.svg" alt="CivicGram" width="52" height="52" />
+    <h1>Claim your CivicGram account</h1>
+    <p>This one-time link expires after 30 minutes. Your social identity stays private by default.</p>
+    <form id="claimForm">
+      <label for="username">Choose a username</label>
+      <input id="username" name="username" autocomplete="username" minlength="3" maxlength="120" required />
+      <label for="password">Create a password</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
+      <button type="submit">Claim account</button>
+      <p id="status" role="status" aria-live="polite"></p>
+    </form>
+  </main>
+  <script>
+    const statusEl = document.getElementById("status");
+    document.getElementById("claimForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+      statusEl.textContent = "Creating your account…";
+      try {
+        const response = await fetch("/api/social-accounts/claim", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ claim_token: token, username: document.getElementById("username").value, password: document.getElementById("password").value }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "The claim link could not be used.");
+        location.href = data.redirect_url || "/citizen";
+      } catch (error) {
+        statusEl.textContent = error.message || "Could not claim account.";
+      }
+    });
+  </script>
+</body>
+</html>

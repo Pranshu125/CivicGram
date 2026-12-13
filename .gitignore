@@ -11,6 +11,10 @@
 Prototype 1/data/
 Prototype 1/uploads/
 Prototype 1/design-system/*/preview.html
+CivicGram-Beta/data/
+CivicGram-Beta/uploads/*
+!CivicGram-Beta/uploads/seed_*.jpg
+CivicGram-Beta/design-system/*/preview.html
 
 # OS & Editor
 .DS_Store
