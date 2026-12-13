@@ -1,18 +1,18 @@
-# CivicLoop v1.2 GovTech Multi-Role UI & Local AI Copilot Implementation Plan
+# CivicGram v1.2 GovTech Multi-Role UI & Local AI Copilot Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Deliver three genuinely distinct IRCTC-inspired GovTech role sites (`Public`, `Municipal Corporator`, `Contractor`) with full WCAG 2.2 AA polish, SVG data visualizations, and a zero-API-key Local AI Civic Copilot backed by local Ollama (`qwen2.5:3b`/`7b`) + deterministic fallback.
 
-**Architecture:** Modular ES modules on the frontend (`js/charts.js`, `js/role_views.js`, `js/copilot.js`, `js/app.js`) styled with three-layer CSS variables from `design-system/civicloop-govtech/MASTER.md` inside `css/styles.css`, backed by a dedicated FastAPI service `backend/services/ai_copilot.py` exposing `/api/ai/status` and `/api/ai/copilot`. Zero existing routes or tests break; all inputs remain sanitized via `esc()` and role guards enforce RBAC.
+**Architecture:** Modular ES modules on the frontend (`js/charts.js`, `js/role_views.js`, `js/copilot.js`, `js/app.js`) styled with three-layer CSS variables from `design-system/civicgram-govtech/MASTER.md` inside `css/styles.css`, backed by a dedicated FastAPI service `backend/services/ai_copilot.py` exposing `/api/ai/status` and `/api/ai/copilot`. Zero existing routes or tests break; all inputs remain sanitized via `esc()` and role guards enforce RBAC.
 
 **Tech Stack:** FastAPI, Pydantic v2, SQLite, httpx, HTML5 + Vanilla ES Modules, MapLibre GL JS 3D, Custom Accessible SVG Charts, Local Ollama (`http://127.0.0.1:11434`), Pytest + Chrome CDP.
 
-**Spec:** `Prototype 1/docs/superpowers/specs/2026-12-09-civicloop-govtech-ui-ai-design.md`
+**Spec:** `Prototype 1/docs/superpowers/specs/2026-12-09-civicgram-govtech-ui-ai-design.md`
 
 ## Global Constraints
-- Zero external/paid API keys anywhere in code or tests; Ollama calls target only `http://127.0.0.1:11434` (configurable via `CIVICLOOP_OLLAMA_URL`, default localhost) with graceful fallback.
-- Strictly preserve all existing CivicLoop features (`#captureModal`, `#splitInspectModal`, `#directionsModal`, `#problemContextMenu`, MapLibre 3D Buildings/Satellite/Blueprint modes, daily progress upload, mandatory citizen write-off rating + suggestion + solved proof photo, cookie RBAC).
+- Zero external/paid API keys anywhere in code or tests; Ollama calls target only `http://127.0.0.1:11434` (configurable via `CIVICGRAM_OLLAMA_URL`, default localhost) with graceful fallback.
+- Strictly preserve all existing CivicGram features (`#captureModal`, `#splitInspectModal`, `#directionsModal`, `#problemContextMenu`, MapLibre 3D Buildings/Satellite/Blueprint modes, daily progress upload, mandatory citizen write-off rating + suggestion + solved proof photo, cookie RBAC).
 - Zero orphaned inputs (`label[for]` or `aria-label` on every `input`, `select`, `textarea`), minimum `36px–44px` button/chip height, visible focus outlines, crisp inline SVGs (no emoji icons), single-row non-wrapping desktop topbar at `1440px`.
 
 ## Review Focus
@@ -30,7 +30,7 @@
 - Create: `Prototype 1/backend/services/ai_copilot.py`
 - Modify: `Prototype 1/backend/models.py` (append `AICopilotRequest`, `AICopilotResponse`, `AIStatusResponse`)
 - Modify: `Prototype 1/backend/main.py` (add `GET /api/ai/status` and `POST /api/ai/copilot`)
-- Test: `Prototype 1/tests/test_civicloop.py`
+- Test: `Prototype 1/tests/test_civicgram.py`
 
 **Interfaces:**
 - Produces:
@@ -38,7 +38,7 @@
   - `generate_role_copilot(role: str, prompt: str, issues: list[dict], selected_issue: dict | None, contractors: list[dict], draft_caption: str | None, use_ollama: bool = True, ollama_url: str | None = None) -> dict[str, Any]`
   - HTTP `GET /api/ai/status` and `POST /api/ai/copilot`
 
-- [ ] **Step 1: Write failing pytest tests in `tests/test_civicloop.py`** for `/api/ai/status` (checking `api_key_required is False`, deterministic mode when Ollama unreachable) and `/api/ai/copilot` across `Public` (draft/duplicate check), `Municipal Corporator` (contractor recommendation & SLA summary), and `Contractor` (daily progress draft).
+- [ ] **Step 1: Write failing pytest tests in `tests/test_civicgram.py`** for `/api/ai/status` (checking `api_key_required is False`, deterministic mode when Ollama unreachable) and `/api/ai/copilot` across `Public` (draft/duplicate check), `Municipal Corporator` (contractor recommendation & SLA summary), and `Contractor` (daily progress draft).
 - [ ] **Step 2: Run focused pytest test to confirm FAIL before implementation.**
 - [ ] **Step 3: Implement `AICopilotRequest` / `AICopilotResponse` / `AIStatusResponse` in `backend/models.py`, `backend/services/ai_copilot.py`, and endpoints in `backend/main.py`.**
   - Auto-pick preferred model (`qwen2.5:3b` first for fast local latency, else `qwen2.5:7b`, else first available tag).
@@ -67,7 +67,7 @@
   - IRCTC Gov-Tech deep navy card polish, SVG icons in role cards, `>=44px` controls, consistent token styling.
 
 - [ ] **Step 1: Create `frontend/js/charts.js` with inline SVG icon library and accessible SVG Bullet, Waffle, and Gauge charts.**
-- [ ] **Step 2: Update `frontend/css/styles.css` importing `design-system/civicloop-govtech/MASTER.md` semantics + Gov-Tech IRCTC Sovereign Navy & high-contrast Saffron CTAs, fixing topbar wrapping (`flex-wrap: nowrap` on `>=1080px`), `>=40px` role pills, `>=36px` map buttons, `@media (prefers-reduced-motion: reduce)`, distinct role hero cards (`hero-stage`), Matrix table styling, Field Job Deck grid, and `#copilotDrawer` styles.**
+- [ ] **Step 2: Update `frontend/css/styles.css` importing `design-system/civicgram-govtech/MASTER.md` semantics + Gov-Tech IRCTC Sovereign Navy & high-contrast Saffron CTAs, fixing topbar wrapping (`flex-wrap: nowrap` on `>=1080px`), `>=40px` role pills, `>=36px` map buttons, `@media (prefers-reduced-motion: reduce)`, distinct role hero cards (`hero-stage`), Matrix table styling, Field Job Deck grid, and `#copilotDrawer` styles.**
 - [ ] **Step 3: Update `frontend/index.html` & `frontend/login.html` preserving all required IDs/test selectors (`maplibre-gl`, `Satellite 3D`, `Municipal Corporator`, `Contractor`, `Keep My Identity Private`, `#captureModal`, `#splitInspectModal`, `#directionsModal`, `#problemContextMenu`) while adding `#roleHeroStage`, `<h1 id="roleHeroTitle">`, map collapse button, labeled `#searchInput`, and `#copilotDrawer`.**
 
 ---

@@ -72,8 +72,8 @@ from .services.social_intake import (
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
 IS_VERCEL = bool(os.environ.get("VERCEL"))
-DEFAULT_DB_PATH = "/tmp/civicloop.db" if IS_VERCEL else str(BASE_DIR / "data" / "civicloop.db")
-DEFAULT_UPLOAD_DIR = "/tmp/civicloop_uploads" if IS_VERCEL else str(BASE_DIR / "uploads")
+DEFAULT_DB_PATH = "/tmp/civicgram.db" if IS_VERCEL else str(BASE_DIR / "data" / "civicgram.db")
+DEFAULT_UPLOAD_DIR = "/tmp/civicgram_uploads" if IS_VERCEL else str(BASE_DIR / "uploads")
 BRAND_NAME = "CivicGram"
 
 
@@ -178,8 +178,8 @@ def create_app(
     seed_demo: bool = False,
 ) -> FastAPI:
     """Construct the configured CivicGram FastAPI application."""
-    resolved_db = db_path or os.environ.get("CIVICLOOP_DB_PATH") or DEFAULT_DB_PATH
-    resolved_uploads = upload_dir or os.environ.get("CIVICLOOP_UPLOAD_DIR") or DEFAULT_UPLOAD_DIR
+    resolved_db = db_path or os.environ.get("CIVICGRAM_DB_PATH") or DEFAULT_DB_PATH
+    resolved_uploads = upload_dir or os.environ.get("CIVICGRAM_UPLOAD_DIR") or DEFAULT_UPLOAD_DIR
     os.makedirs(resolved_uploads, exist_ok=True)
 
     db = CivicDatabase(resolved_db, seed_demo=seed_demo)
@@ -207,8 +207,8 @@ def create_app(
         return resp
 
     @app.get("/")
-    def serve_root(civicloop_session: Optional[str] = Cookie(default=None)) -> RedirectResponse:
-        session = verify_session_token(civicloop_session)
+    def serve_root(civicgram_session: Optional[str] = Cookie(default=None)) -> RedirectResponse:
+        session = verify_session_token(civicgram_session)
         if session and session.get("role") in ROLE_HOME_PATH:
             return RedirectResponse(url=ROLE_HOME_PATH[session["role"]], status_code=302)
         return RedirectResponse(url="/login", status_code=302)
@@ -407,16 +407,16 @@ def create_app(
         }
 
     @app.get("/api/auth/me")
-    def get_current_session(civicloop_session: Optional[str] = Cookie(default=None)) -> dict[str, Any]:
-        session = verify_session_token(civicloop_session)
+    def get_current_session(civicgram_session: Optional[str] = Cookie(default=None)) -> dict[str, Any]:
+        session = verify_session_token(civicgram_session)
         if not session:
             return {"authenticated": False, "session": None, "profile": None}
         profile = db.get_user_profile(session["role"], session["display_name"])
         return {"authenticated": True, "session": session, "profile": profile}
 
     @app.get("/api/profile")
-    def get_profile(civicloop_session: Optional[str] = Cookie(default=None)) -> dict[str, Any]:
-        session = verify_session_token(civicloop_session)
+    def get_profile(civicgram_session: Optional[str] = Cookie(default=None)) -> dict[str, Any]:
+        session = verify_session_token(civicgram_session)
         if not session:
             raise HTTPException(status_code=401, detail="Authentication required to view profile.")
         profile = db.get_user_profile(session["role"], session["display_name"])
@@ -433,9 +433,9 @@ def create_app(
     def update_profile(
         req: UserProfileUpdateRequest,
         response: Response,
-        civicloop_session: Optional[str] = Cookie(default=None),
+        civicgram_session: Optional[str] = Cookie(default=None),
     ) -> dict[str, Any]:
-        session = verify_session_token(civicloop_session)
+        session = verify_session_token(civicgram_session)
         if not session:
             raise HTTPException(status_code=401, detail="Authentication required to update profile.")
         updated_profile = db.update_user_profile(
@@ -468,9 +468,9 @@ def create_app(
     @app.post("/api/contractors", status_code=201)
     def create_contractor(
         req: ContractorCreateRequest,
-        civicloop_session: Optional[str] = Cookie(default=None),
+        civicgram_session: Optional[str] = Cookie(default=None),
     ) -> dict[str, Any]:
-        session = verify_session_token(civicloop_session)
+        session = verify_session_token(civicgram_session)
         created_by = session.get("display_name") if session else "corporator"
         created = db.register_contractor(
             name=req.name,
@@ -724,7 +724,7 @@ def create_app(
         use_osm_lookup: bool = Form(default=False),
         auto_dispatch: bool = Form(default=False),
         image: Optional[UploadFile] = File(default=None),
-        civicloop_session: Optional[str] = Cookie(default=None),
+        civicgram_session: Optional[str] = Cookie(default=None),
     ) -> JSONResponse:
         clean_source_url: Optional[str] = None
         if source_url and source_url.strip():
@@ -791,7 +791,7 @@ def create_app(
             existing_issues=existing,
         )
 
-        session = verify_session_token(civicloop_session)
+        session = verify_session_token(civicgram_session)
         private_mode = bool(keep_private or (session and session.get("keep_private")))
         if private_mode:
             clean_handle = compute_public_alias(author_handle.strip() or "citizen", True, "Public")
@@ -970,7 +970,7 @@ def create_app(
                 use_osm_lookup=parsed.get("lat") is None,
                 auto_dispatch=False,
                 image=None,
-                civicloop_session=None,
+                civicgram_session=None,
             )
             if response.status_code >= 400:
                 body = json.loads(response.body.decode("utf-8"))
@@ -1222,9 +1222,9 @@ def create_app(
     def assign_contractor(
         issue_id: str,
         req: AssignContractorRequest,
-        civicloop_session: Optional[str] = Cookie(default=None),
+        civicgram_session: Optional[str] = Cookie(default=None),
     ) -> dict[str, Any]:
-        session = verify_session_token(civicloop_session)
+        session = verify_session_token(civicgram_session)
         if session and session.get("role") != "Municipal Corporator":
             raise HTTPException(
                 status_code=403,
@@ -1246,9 +1246,9 @@ def create_app(
     @app.post("/api/issues/{issue_id}/dispatch")
     def dispatch_issue(
         issue_id: str,
-        civicloop_session: Optional[str] = Cookie(default=None),
+        civicgram_session: Optional[str] = Cookie(default=None),
     ) -> dict[str, Any]:
-        session = verify_session_token(civicloop_session)
+        session = verify_session_token(civicgram_session)
         if session and session.get("role") != "Municipal Corporator":
             raise HTTPException(
                 status_code=403,
@@ -1299,9 +1299,9 @@ def create_app(
     def transition_issue(
         issue_id: str,
         req: TransitionRequest,
-        civicloop_session: Optional[str] = Cookie(default=None),
+        civicgram_session: Optional[str] = Cookie(default=None),
     ) -> dict[str, Any]:
-        session = verify_session_token(civicloop_session)
+        session = verify_session_token(civicgram_session)
         if session:
             role = session.get("role")
             if role == "Public" and req.target_status != "Reopened":
@@ -1351,12 +1351,12 @@ def create_app(
     def post_daily_progress(
         issue_id: str,
         req: DailyProgressCreateRequest,
-        civicloop_session: Optional[str] = Cookie(default=None),
+        civicgram_session: Optional[str] = Cookie(default=None),
     ) -> dict[str, Any]:
         issue = db.get_issue(issue_id)
         if not issue:
             raise HTTPException(status_code=404, detail="Master Issue not found")
-        session = verify_session_token(civicloop_session)
+        session = verify_session_token(civicgram_session)
         if session and session.get("role") == "Public":
             raise HTTPException(
                 status_code=403,
@@ -1388,7 +1388,7 @@ def create_app(
     def verify_fix(
         issue_id: str,
         req: VerifyFixRequest,
-        civicloop_session: Optional[str] = Cookie(default=None),
+        civicgram_session: Optional[str] = Cookie(default=None),
     ) -> dict[str, Any]:
         issue = db.get_issue(issue_id)
         if not issue:
@@ -1404,7 +1404,7 @@ def create_app(
                 detail="Geofence check failed: verifier must be within 500m of incident site to confirm fix.",
             )
 
-        session = verify_session_token(civicloop_session)
+        session = verify_session_token(civicgram_session)
         if session and session.get("role") != "Public":
             raise HTTPException(
                 status_code=403,

@@ -124,7 +124,7 @@ Project Exhibition 2/
 │   │   └── js/                        # api_client.js, map_spatial.js, role controllers
 │   ├── docs/screenshots/              # Captured Light/Dark & role portal UI screenshots
 │   └── tests/
-│       └── test_civicloop.py          # 13-test integration, RBAC, AI & clean-slate suite
+│       └── test_civicgram.py          # 13-test integration, RBAC, AI & clean-slate suite
 ├── Reports & Slides/
 │   ├── CivicGram_Research_Report.pdf
 │   ├── CivicGram_Presentation.pptx

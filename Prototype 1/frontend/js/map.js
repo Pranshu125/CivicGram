@@ -503,13 +503,13 @@ export class HybridCivicMap {
     });
 
     const fc = { type: "FeatureCollection", features };
-    const existing = this.glMap.getSource("civicloop-wards");
+    const existing = this.glMap.getSource("civicgram-wards");
     if (existing) {
       existing.setData(fc);
       return;
     }
 
-    this.glMap.addSource("civicloop-wards", { type: "geojson", data: fc });
+    this.glMap.addSource("civicgram-wards", { type: "geojson", data: fc });
 
     // Place ward fills beneath 3D building extrusions when available
     const layers = this.glMap.getStyle()?.layers || [];
@@ -518,9 +518,9 @@ export class HybridCivicMap {
 
     this.glMap.addLayer(
       {
-        id: "civicloop-ward-fill",
+        id: "civicgram-ward-fill",
         type: "fill",
-        source: "civicloop-wards",
+        source: "civicgram-wards",
         paint: {
           "fill-color": ["get", "fillColor"],
           "fill-opacity": this.mode === "satellite" ? 0.16 : 0.10,
@@ -530,9 +530,9 @@ export class HybridCivicMap {
     );
 
     this.glMap.addLayer({
-      id: "civicloop-ward-line",
+      id: "civicgram-ward-line",
       type: "line",
-      source: "civicloop-wards",
+      source: "civicgram-wards",
       paint: {
         "line-color": this.mode === "satellite" ? "#38BDF8" : "#0284C7",
         "line-width": this.mode === "satellite" ? 2.5 : 2,

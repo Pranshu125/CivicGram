@@ -14,8 +14,8 @@ if str(ROOT_DIR) not in sys.path:
 
 
 def main() -> None:
-    host = os.environ.get("CIVICLOOP_HOST", "127.0.0.1")
-    port = int(os.environ.get("CIVICLOOP_PORT", "8000"))
+    host = os.environ.get("CIVICGRAM_HOST", "127.0.0.1")
+    port = int(os.environ.get("CIVICGRAM_PORT", "8000"))
     print(f"Starting CivicGram v1 at http://{host}:{port}  (Mobile PWA at http://{host}:{port}/mobile)")
     uvicorn.run("backend.main:app", host=host, port=port, reload=False)
 
