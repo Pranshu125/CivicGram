@@ -1,4 +1,4 @@
-"""Pydantic schemas and canonical state definitions for CivicLoop."""
+"""Pydantic schemas and canonical state definitions for CivicGram."""
 
 from __future__ import annotations
 
@@ -177,6 +177,14 @@ class RegisterRequest(BaseModel):
     keep_private: bool = False
 
 
+class SocialAccountClaimRequest(BaseModel):
+    """One-time claim flow for an account created from a social mention."""
+
+    claim_token: str = Field(..., min_length=24, max_length=200)
+    username: str = Field(..., min_length=3, max_length=120)
+    password: str = Field(..., min_length=8, max_length=128)
+
+
 class HeadOfficeCreateCorporatorRequest(BaseModel):
     """Municipal Head Office provisioning payload for Municipal Corporator accounts."""
 
@@ -218,7 +226,7 @@ class AIStatusResponse(BaseModel):
 
 
 class AICopilotRequest(BaseModel):
-    """Role-aware CivicLoop AI Copilot request payload."""
+    """Role-aware CivicGram AI Copilot request payload."""
 
     role: UserRole = "Public"
     prompt: str = Field(default="", max_length=2000)

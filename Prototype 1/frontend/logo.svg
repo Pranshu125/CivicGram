@@ -33,7 +33,7 @@
     </linearGradient>
   </defs>
 
-  <!-- Apple Frosted Deep Squircle Base -->
+  <!-- Frosted Deep Squircle Base -->
   <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bgGlass)"/>
   <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#glassSheen)"/>
   <rect x="9.5" y="9.5" width="237" height="237" rx="54.5" stroke="url(#rimGlass)" stroke-width="2.5"/>
@@ -43,7 +43,7 @@
   <rect x="92" y="142" width="11" height="31" rx="2.5" fill="rgba(148,163,184,0.22)"/>
   <rect x="153" y="146" width="11" height="27" rx="2.5" fill="rgba(148,163,184,0.22)"/>
 
-  <!-- 3-Segment Closed CivicLoop Orbit (Radius=80 around 128,128) -->
+  <!-- 3-Segment Closed CivicGram Orbit (Radius=80 around 128,128) -->
   <!-- Arc 1: Social Media & Citizen Voice (Top) -->
   <path d="M62 82A80 80 0 0 1 168 59" stroke="url(#arcSocial)" stroke-width="10" stroke-linecap="round"/>
   <!-- Arc 2: Municipal Corporator Governance (Bottom-Left) -->

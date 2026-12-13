@@ -812,7 +812,7 @@ def test_clean_slate_separate_pages_profile_and_real_lifecycle(clean_client: Tes
     assert root_resp.status_code == 302
     assert root_resp.headers["location"] == "/login"
     for route, marker in [
-        ("/login", "CivicLoop"),
+        ("/login", "CivicGram"),
         ("/citizen", "Add Complaint"),
         ("/corporator", "Municipal"),
         ("/contractor", "Assigned Contracts"),

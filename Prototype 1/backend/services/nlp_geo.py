@@ -243,7 +243,7 @@ def resolve_geoparsing(
         try:
             q_match = re.search(r"(?:near|at|outside|opp\.?|opposite)\s+([A-Za-z0-9\s,]{4,40})", caption, re.I)
             query = (q_match.group(1) if q_match else extracted) + ", Gurugram, India"
-            with httpx.Client(timeout=2.5, headers={"User-Agent": "CivicLoop-Exhibition/1.0"}) as client:
+            with httpx.Client(timeout=2.5, headers={"User-Agent": "CivicGram-Exhibition/1.0"}) as client:
                 resp = client.get(
                     "https://nominatim.openstreetmap.org/search",
                     params={"q": query, "format": "json", "limit": 1},

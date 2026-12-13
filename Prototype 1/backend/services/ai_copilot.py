@@ -97,7 +97,7 @@ def check_ollama_status(ollama_url: Optional[str] = None) -> dict[str, Any]:
             ]
             active_model = _pick_preferred_model(models)
             label = (
-                f"Local Ollama ({active_model}) + CivicLoop Rule Guard"
+                f"Local Ollama ({active_model}) + CivicGram Rule Guard"
                 if active_model
                 else "Local Ollama Connected (No Models Pulled) — Deterministic AI Active"
             )
@@ -116,7 +116,7 @@ def check_ollama_status(ollama_url: Optional[str] = None) -> dict[str, Any]:
         "models": [],
         "active_model": None,
         "api_key_required": False,
-        "engine_label": "CivicLoop Deterministic Local AI (NLP + Spatiotemporal + Equity Engine)",
+        "engine_label": "CivicGram Deterministic Local AI (NLP + Spatiotemporal + Equity Engine)",
     }
 
 
@@ -533,7 +533,7 @@ def _build_ollama_messages(
         context_snapshot["duplicate_check"] = base_output["duplicate_check"]
 
     system_msg = (
-        "You are CivicLoop Local AI Copilot for Indian municipal grievance resolution. "
+        "You are CivicGram Local AI Copilot for Indian municipal grievance resolution. "
         "Stay strictly grounded in the provided JSON facts. Never invent phone numbers, emails, "
         "private citizen names, or unempaneled contractors. Return ONLY valid JSON with keys: "
         '"headline" (string), "summary" (concise 1-2 sentences), "recommendations" (array of 2-4 concise action strings), '
@@ -630,7 +630,7 @@ def generate_role_copilot(
     ollama_url: Optional[str] = None,
     preferred_model: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Generate role-aware CivicLoop copilot output using local Ollama with deterministic fallback."""
+    """Generate role-aware CivicGram copilot output using local Ollama with deterministic fallback."""
     normalized_role = role if role in ("Public", "Municipal Corporator", "Contractor") else "Public"
     if normalized_role == "Municipal Corporator":
         target_issue = _pick_target_issue(issues, selected_issue)

@@ -1,4 +1,4 @@
-# One-click GitHub publisher for CivicLoop (Pranshu125)
+# One-click GitHub publisher for CivicGram (Pranshu125)
 $ErrorActionPreference = "Stop"
 $RepoDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $RepoDir
@@ -25,12 +25,12 @@ $ErrorActionPreference = "Stop"
 
 $remoteExists = git remote 2>$null | Select-String -Pattern "^origin$"
 if (-not $remoteExists) {
-    gh repo create CivicLoop --public --description "CivicLoop: Spatial Liquid Glass platform turning social posts & citizen complaints into routed municipal & contractor action plans with local Ollama AI." --source . --push
+    gh repo create CivicGram --public --description "CivicGram: A role-tailored civic action platform that turns social posts and resident complaints into routed, trackable municipal repairs." --source . --push
 } else {
     git push -u origin main
 }
 
-Write-Host "`nUploaded CivicLoop cleanly to GitHub!" -ForegroundColor Green
+Write-Host "`nUploaded CivicGram cleanly to GitHub!" -ForegroundColor Green
 $ErrorActionPreference = "Continue"
 gh repo view --web 2>$null
 $LASTEXITCODE = 0

@@ -1,1 +1,1 @@
-"""CivicLoop v1 backend package."""
+"""CivicGram v1 backend package."""

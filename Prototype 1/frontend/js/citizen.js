@@ -7,7 +7,7 @@ import {
   showToast,
   toggleAndSaveTheme,
 } from "./api_client.js";
-import { SpatialGlassMap } from "./map_glass.js";
+import { SpatialGlassMap } from "./map_spatial.js";
 
 let authState = null;
 let allIssues = [];
@@ -71,7 +71,7 @@ function renderExploreList() {
   container.innerHTML = filtered.map((issue) => `
     <div class="feed-row" data-open-issue="${escapeHTML(issue.id)}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;">
-        <span class="mono" style="font-weight:700;font-size:13px;color:var(--apple-blue);">${escapeHTML(issue.issue_code)}</span>
+        <span class="mono" style="font-weight:700;font-size:13px;color:var(--text-primary);">${escapeHTML(issue.issue_code)}</span>
         <span class="status-badge st-${escapeHTML(issue.status)}">${escapeHTML(issue.status)}</span>
       </div>
       <div style="font-weight:600;font-size:14px;line-height:1.35;margin-bottom:3px;">${escapeHTML(issue.title)}</div>
@@ -106,7 +106,7 @@ function renderMyComplaints() {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
           <div>
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-              <span class="mono" style="font-weight:700;color:var(--apple-blue);">${escapeHTML(issue.issue_code)}</span>
+              <span class="mono" style="font-weight:700;color:var(--text-primary);">${escapeHTML(issue.issue_code)}</span>
               <span class="status-badge st-${escapeHTML(issue.status)}">${escapeHTML(issue.status)}</span>
               <span style="font-size:12px;color:var(--text-muted);">${escapeHTML(issue.ward_name)}</span>
             </div>
@@ -149,7 +149,7 @@ async function openIssueDrawer(issueSummary, splitMode = false) {
 
   const writeOffSection = detail.status === "PendingVerification" ? `
     <div class="glass-card" style="margin-top:16px;border-color:rgba(34,197,94,0.45);">
-      <h4 style="margin:0 0 6px;color:var(--apple-green);">Citizen Final Write-Off Required</h4>
+      <h4 style="margin:0 0 6px;color:var(--text-primary);">Citizen Final Write-Off Required</h4>
       <p style="margin:0 0 12px;font-size:13px;color:var(--text-secondary);">Contractor marked this issue solved. Rate the repair quality, add a suggestion, and upload an after-fix photo to permanently close it.</p>
       <form id="writeOffForm" style="display:flex;flex-direction:column;gap:10px;">
         <div>
@@ -331,7 +331,7 @@ async function setupForms() {
         });
       });
     } catch (err) {
-      box.innerHTML = `<span style="font-size:12px;color:var(--apple-red);">${escapeHTML(err.message)}</span>`;
+      box.innerHTML = `<span style="font-size:12px;color:var(--status-danger);">${escapeHTML(err.message)}</span>`;
     }
   });
 
@@ -546,6 +546,7 @@ async function init() {
     showToast("Click anywhere on the map to pin the problem location.");
   });
   document.getElementById("btnToggle3D").addEventListener("click", () => mapCtrl.toggle3DPitch());
+  document.querySelector("[data-map-layer='satellite']")?.addEventListener("click", (ev) => mapCtrl.setSatelliteMode(ev.currentTarget.getAttribute("aria-pressed") !== "true"));
   document.getElementById("btnMapFullscreen").addEventListener("click", () => mapCtrl.toggleFullscreen());
   document.getElementById("exploreSearchInput").addEventListener("input", renderExploreList);
   document.getElementById("btnRefreshMine").addEventListener("click", loadConfigAndIssues);

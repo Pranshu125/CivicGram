@@ -106,7 +106,7 @@ export function initCopilotDrawer({
     const engineLabel =
       res?.engine_used === "ollama" && res?.model_name
         ? `Ollama (${res.model_name})`
-        : "CivicLoop Deterministic AI Engine";
+        : "CivicGram Deterministic AI Engine";
 
     const recsHtml = (res?.recommendations || []).length
       ? `

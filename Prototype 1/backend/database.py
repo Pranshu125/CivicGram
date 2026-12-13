@@ -1,4 +1,4 @@
-"""SQLite persistence layer and seeded Exhibition 2 dataset for CivicLoop v1."""
+"""SQLite persistence layer and seeded Exhibition 2 dataset for CivicGram v1."""
 
 from __future__ import annotations
 
@@ -187,6 +187,64 @@ class CivicDatabase:
                     provisioned_by TEXT NOT NULL DEFAULT 'self',
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS social_identities (
+                    platform TEXT NOT NULL,
+                    external_user_id TEXT NOT NULL,
+                    external_handle TEXT NOT NULL DEFAULT '',
+                    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                    progress_opt_in INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (platform, external_user_id),
+                    UNIQUE (platform, account_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS social_events (
+                    event_key TEXT PRIMARY KEY,
+                    platform TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    external_user_id TEXT,
+                    account_id TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+                    issue_id TEXT REFERENCES master_issues(id) ON DELETE SET NULL,
+                    status TEXT NOT NULL,
+                    detail TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS social_outbox (
+                    id TEXT PRIMARY KEY,
+                    idempotency_key TEXT UNIQUE NOT NULL,
+                    platform TEXT NOT NULL,
+                    delivery_type TEXT NOT NULL,
+                    recipient_id TEXT NOT NULL,
+                    issue_id TEXT REFERENCES master_issues(id) ON DELETE SET NULL,
+                    payload_json TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'queued',
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    last_error TEXT,
+                    created_at TEXT NOT NULL,
+                    sent_at TEXT
+                );
+
+                CREATE TABLE IF NOT EXISTS social_subscriptions (
+                    platform TEXT NOT NULL,
+                    external_user_id TEXT NOT NULL,
+                    issue_id TEXT NOT NULL REFERENCES master_issues(id) ON DELETE CASCADE,
+                    opted_in_at TEXT NOT NULL,
+                    PRIMARY KEY (platform, external_user_id, issue_id),
+                    FOREIGN KEY (platform, external_user_id)
+                        REFERENCES social_identities(platform, external_user_id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS social_claim_tokens (
+                    token_hash TEXT PRIMARY KEY,
+                    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                    expires_at TEXT NOT NULL,
+                    used_at TEXT,
+                    created_at TEXT NOT NULL
+                );
                 """
             )
             # Safe idempotent migration for pre-existing databases
@@ -207,6 +265,235 @@ class CivicDatabase:
                 conn.execute("ALTER TABLE master_issues ADD COLUMN assigned_contractor TEXT")
 
             self._ensure_head_office_accounts(conn)
+
+    def create_or_get_social_reporter(
+        self,
+        platform: str,
+        external_user_id: str,
+        external_handle: str = "",
+    ) -> dict[str, Any]:
+        """Create a restricted Public account linked to a social platform identity."""
+        import hashlib
+        import secrets
+
+        from .services.auth import hash_password
+
+        platform_key = platform.strip().lower()
+        external_id = external_user_id.strip()
+        if not platform_key or not external_id:
+            raise ValueError("A platform and stable platform user ID are required.")
+        handle = external_handle.strip().lstrip("@")[:100]
+        username = f"social_{platform_key}_{hashlib.sha256(external_id.encode()).hexdigest()[:20]}"
+        display_name = f"@{handle}" if handle else f"{platform.title()} resident"
+        now = utc_now_iso()
+        salt, password_hash = hash_password(secrets.token_urlsafe(48))
+        account_id = f"acc-{uuid.uuid4().hex[:8]}"
+
+        with self.connect() as conn:
+            row = conn.execute(
+                """SELECT a.* FROM accounts a JOIN social_identities s ON s.account_id = a.id
+                   WHERE s.platform = ? AND s.external_user_id = ?""",
+                (platform_key, external_id),
+            ).fetchone()
+            if row:
+                conn.execute(
+                    "UPDATE social_identities SET external_handle = ?, updated_at = ? WHERE platform = ? AND external_user_id = ?",
+                    (handle, now, platform_key, external_id),
+                )
+                return dict(conn.execute("SELECT * FROM accounts WHERE id = ?", (row["id"],)).fetchone())
+
+            conn.execute(
+                """INSERT INTO accounts (
+                    id, username, role, display_name, department_or_ward, specialty,
+                    password_salt, password_hash, keep_private, provisioned_by, created_at
+                ) VALUES (?, ?, 'Public', ?, '', '', ?, ?, 1, 'social_mention', ?)""",
+                (account_id, username, display_name, salt, password_hash, now),
+            )
+            conn.execute(
+                """INSERT INTO social_identities (
+                    platform, external_user_id, external_handle, account_id, progress_opt_in, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 0, ?, ?)""",
+                (platform_key, external_id, handle, account_id, now, now),
+            )
+            return dict(conn.execute("SELECT * FROM accounts WHERE id = ?", (account_id,)).fetchone())
+
+    def get_social_identity(self, platform: str, external_user_id: str) -> Optional[dict[str, Any]]:
+        with self.connect() as conn:
+            row = conn.execute(
+                """SELECT s.*, a.username, a.display_name FROM social_identities s
+                   JOIN accounts a ON a.id = s.account_id WHERE s.platform = ? AND s.external_user_id = ?""",
+                (platform.strip().lower(), external_user_id.strip()),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def set_social_progress_opt_in(self, platform: str, external_user_id: str, opted_in: bool) -> bool:
+        with self.connect() as conn:
+            result = conn.execute(
+                "UPDATE social_identities SET progress_opt_in = ?, updated_at = ? WHERE platform = ? AND external_user_id = ?",
+                (1 if opted_in else 0, utc_now_iso(), platform.strip().lower(), external_user_id.strip()),
+            )
+            return result.rowcount > 0
+
+    def set_social_issue_subscription(self, platform: str, external_user_id: str, issue_id: str, opted_in: bool) -> bool:
+        with self.connect() as conn:
+            if opted_in:
+                cur = conn.execute(
+                    """INSERT OR IGNORE INTO social_subscriptions (platform, external_user_id, issue_id, opted_in_at)
+                       SELECT ?, ?, ?, ? WHERE EXISTS (
+                           SELECT 1 FROM social_identities WHERE platform = ? AND external_user_id = ?
+                       ) AND EXISTS (SELECT 1 FROM master_issues WHERE id = ?)""",
+                    (platform.strip().lower(), external_user_id.strip(), issue_id, utc_now_iso(), platform.strip().lower(), external_user_id.strip(), issue_id),
+                )
+                return cur.rowcount > 0
+            cur = conn.execute(
+                "DELETE FROM social_subscriptions WHERE platform = ? AND external_user_id = ? AND issue_id = ?",
+                (platform.strip().lower(), external_user_id.strip(), issue_id),
+            )
+            return cur.rowcount > 0
+
+    def list_social_issue_subscribers(self, issue_id: str) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            return [
+                dict(row)
+                for row in conn.execute(
+                    """SELECT s.platform, s.external_user_id, i.external_handle, i.account_id
+                       FROM social_subscriptions s JOIN social_identities i
+                         ON i.platform = s.platform AND i.external_user_id = s.external_user_id
+                       WHERE s.issue_id = ?""",
+                    (issue_id,),
+                ).fetchall()
+            ]
+
+    def social_user_has_issue(self, platform: str, external_user_id: str, issue_id: str) -> bool:
+        with self.connect() as conn:
+            return conn.execute(
+                """SELECT 1 FROM social_events WHERE platform = ? AND external_user_id = ? AND issue_id = ? LIMIT 1""",
+                (platform.strip().lower(), external_user_id.strip(), issue_id),
+            ).fetchone() is not None
+
+    def create_social_claim_token(self, account_id: str, ttl_minutes: int = 30) -> str:
+        import hashlib
+        import secrets
+
+        token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        expires = datetime.now(timezone.utc) + timedelta(minutes=ttl_minutes)
+        with self.connect() as conn:
+            conn.execute(
+                "INSERT INTO social_claim_tokens (token_hash, account_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+                (token_hash, account_id, expires.isoformat().replace("+00:00", "Z"), utc_now_iso()),
+            )
+        return token
+
+    def claim_social_account(self, token: str, username: str, password: str) -> dict[str, Any]:
+        import hashlib
+
+        from .services.auth import hash_password
+
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        now = utc_now_iso()
+        salt, password_hash = hash_password(password)
+        with self.connect() as conn:
+            claim = conn.execute(
+                "SELECT * FROM social_claim_tokens WHERE token_hash = ? AND used_at IS NULL", (token_hash,)
+            ).fetchone()
+            if not claim or claim["expires_at"] < now:
+                raise ValueError("This account claim link is invalid or expired.")
+            clean_user = username.strip().lower()
+            if conn.execute("SELECT 1 FROM accounts WHERE LOWER(username) = LOWER(?)", (clean_user,)).fetchone():
+                raise ValueError("That username is already in use.")
+            conn.execute(
+                "UPDATE accounts SET username = ?, password_salt = ?, password_hash = ?, provisioned_by = 'social_claim' WHERE id = ?",
+                (clean_user, salt, password_hash, claim["account_id"]),
+            )
+            conn.execute("UPDATE social_claim_tokens SET used_at = ? WHERE token_hash = ?", (now, token_hash))
+            account = conn.execute("SELECT * FROM accounts WHERE id = ?", (claim["account_id"],)).fetchone()
+            return dict(account)
+
+    def create_social_event(
+        self,
+        event_key: str,
+        platform: str,
+        event_type: str,
+        status: str,
+        external_user_id: Optional[str] = None,
+        account_id: Optional[str] = None,
+        issue_id: Optional[str] = None,
+        detail: str = "",
+    ) -> bool:
+        """Record a provider event once. Returns False when already processed."""
+        now = utc_now_iso()
+        with self.connect() as conn:
+            cur = conn.execute(
+                """INSERT OR IGNORE INTO social_events (
+                    event_key, platform, event_type, external_user_id, account_id,
+                    issue_id, status, detail, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (event_key, platform.strip().lower(), event_type, external_user_id, account_id, issue_id, status, detail[:1000], now, now),
+            )
+            return cur.rowcount > 0
+
+    def update_social_event(
+        self,
+        event_key: str,
+        status: str,
+        account_id: Optional[str] = None,
+        issue_id: Optional[str] = None,
+        detail: str = "",
+    ) -> bool:
+        with self.connect() as conn:
+            cur = conn.execute(
+                """UPDATE social_events SET status = ?, account_id = COALESCE(?, account_id),
+                   issue_id = COALESCE(?, issue_id), detail = ?, updated_at = ? WHERE event_key = ?""",
+                (status, account_id, issue_id, detail[:1000], utc_now_iso(), event_key),
+            )
+            return cur.rowcount > 0
+
+    def enqueue_social_delivery(
+        self,
+        idempotency_key: str,
+        platform: str,
+        delivery_type: str,
+        recipient_id: str,
+        payload: dict[str, Any],
+        issue_id: Optional[str] = None,
+    ) -> dict[str, Any]:
+        now = utc_now_iso()
+        outbox_id = f"out-{uuid.uuid4().hex[:12]}"
+        with self.connect() as conn:
+            conn.execute(
+                """INSERT OR IGNORE INTO social_outbox (
+                    id, idempotency_key, platform, delivery_type, recipient_id,
+                    issue_id, payload_json, status, attempts, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 0, ?)""",
+                (outbox_id, idempotency_key, platform.strip().lower(), delivery_type, recipient_id, issue_id, json.dumps(payload), now),
+            )
+            row = conn.execute("SELECT * FROM social_outbox WHERE idempotency_key = ?", (idempotency_key,)).fetchone()
+            item = dict(row)
+            item["payload"] = json.loads(item.pop("payload_json"))
+            return item
+
+    def list_social_outbox(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM social_outbox ORDER BY created_at DESC LIMIT ?", (max(1, min(limit, 500)),)
+            ).fetchall()
+            result = []
+            for row in rows:
+                item = dict(row)
+                item["payload"] = json.loads(item.pop("payload_json"))
+                result.append(item)
+            return result
+
+    def update_social_outbox(self, outbox_id: str, status: str, error: Optional[str] = None) -> bool:
+        with self.connect() as conn:
+            cur = conn.execute(
+                """UPDATE social_outbox SET status = ?, attempts = attempts + 1,
+                   last_error = ?, sent_at = CASE WHEN ? = 'sent' THEN ? ELSE sent_at END
+                   WHERE id = ?""",
+                (status, error[:1000] if error else None, status, utc_now_iso(), outbox_id),
+            )
+            return cur.rowcount > 0
 
     def _ensure_head_office_accounts(self, conn: sqlite3.Connection) -> None:
         """Provision official Municipal Head Office Corporator accounts idempotently."""
@@ -344,7 +631,7 @@ class CivicDatabase:
                      "Completed sub-base drainage pressure test & compacted asphalt patch over Pillar 42 depression.",
                      "Final thermoplastic lane paint & submit for citizen write-off photo verification.", None,
                      media["seed_cl2041_drain.jpg"], utc_now_iso(-2.0)),
-                    ("dpr-2042-1", "issue-2042", d_day1, 1, "CivicLoop SLA Watchdog", "System", 15,
+                    ("dpr-2042-1", "issue-2042", d_day1, 1, "CivicGram SLA Watchdog", "System", 15,
                      "Initial bin overflow documented outside Gandhi Nagar Govt School Gate (24h SLA triggered).",
                      "Assign compactor truck & disinfect perimeter.", "Awaiting Sanitation Contractor dispatch",
                      media["seed_cl2042_waste.jpg"], utc_now_iso(-25.0)),
@@ -439,10 +726,10 @@ class CivicDatabase:
             official_done=[True, True, True, False],
             community_done=[True, True, False, False],
             timeline=[
-                ("Collected", "CivicLoop Ingestion Gateway", "System", "Captured initial Instagram Reel & stripped EXIF metadata.", -46.0, None),
+                ("Collected", "CivicGram Ingestion Gateway", "System", "Captured initial Instagram Reel & stripped EXIF metadata.", -46.0, None),
                 ("Clustered", "Lifecycle Clustering Engine", "System", "Merged 14 cross-platform social reports (9 IG, 4 X, 1 Direct) within 65m radius into canonical #CL-2041.", -28.0, None),
-                ("ActionPlanReady", "CivicLoop Action Router", "System", "Matched Ward 14 polygon & built Dual-Track Action Plan for Municipal Roads & Drainage Dept.", -27.5, None),
-                ("Dispatched", "CivicLoop Open311 Adapter", "System", "Submitted GeoReport ticket OPEN311-W14-8821 & dispatched official email brief (SLA: 48h).", -27.0, None),
+                ("ActionPlanReady", "CivicGram Action Router", "System", "Matched Ward 14 polygon & built Dual-Track Action Plan for Municipal Roads & Drainage Dept.", -27.5, None),
+                ("Dispatched", "CivicGram Open311 Adapter", "System", "Submitted GeoReport ticket OPEN311-W14-8821 & dispatched official email brief (SLA: 48h).", -27.0, None),
                 ("Acknowledged", "Er. Meera Nair (Ward 14 Executive Engineer)", "Authority", "Ticket acknowledged. Storm drain suction tanker + cold-mix crew scheduled after peak traffic.", -18.0, "Dry curing requires 4-hour pump drainage before asphalt compaction."),
                 ("InProgress", "Ward 14 Road Repair Crew #B", "Authority", "Pumping unit deployed on-site; drain grate reinforcement underway (ETA completion: 18 hrs).", -4.0, "Traffic marshals holding left lane barriers until concrete collar sets."),
             ],
@@ -475,11 +762,11 @@ class CivicDatabase:
             official_done=[True, True, False, False],
             community_done=[True, True, False, False],
             timeline=[
-                ("Collected", "CivicLoop Share Gateway", "System", "Received WhatsApp & Instagram report outside Gandhi Nagar Govt School.", -34.0, None),
+                ("Collected", "CivicGram Share Gateway", "System", "Received WhatsApp & Instagram report outside Gandhi Nagar Govt School.", -34.0, None),
                 ("Clustered", "Lifecycle Clustering Engine", "System", "Grouped 3 citizen posts within 42m. Applied +38% Ward 9 Underserved Equity Calibration.", -26.0, None),
-                ("ActionPlanReady", "CivicLoop Action Router", "System", "Assigned Municipal Solid Waste Directorate & GreenWard NGO.", -25.8, None),
-                ("Dispatched", "CivicLoop Open311 Adapter", "System", "Dispatched urgent OPEN311-W09-4410 (24h SLA due to school gate proximity).", -25.5, None),
-                ("Escalated", "CivicLoop SLA Watchdog", "System", "24h SLA expired without agency acknowledgement. Auto-escalated to Joint Commissioner & GreenWard NGO.", -1.5, None),
+                ("ActionPlanReady", "CivicGram Action Router", "System", "Assigned Municipal Solid Waste Directorate & GreenWard NGO.", -25.8, None),
+                ("Dispatched", "CivicGram Open311 Adapter", "System", "Dispatched urgent OPEN311-W09-4410 (24h SLA due to school gate proximity).", -25.5, None),
+                ("Escalated", "CivicGram SLA Watchdog", "System", "24h SLA expired without agency acknowledgement. Auto-escalated to Joint Commissioner & GreenWard NGO.", -1.5, None),
             ],
         )
 
@@ -511,10 +798,10 @@ class CivicDatabase:
             official_done=[True, True, True, True],
             community_done=[True, True, True, False],
             timeline=[
-                ("Collected", "CivicLoop Ingestion Gateway", "System", "Parsed Reddit & X posts highlighting pitch-dark feeder walkway.", -52.0, None),
+                ("Collected", "CivicGram Ingestion Gateway", "System", "Parsed Reddit & X posts highlighting pitch-dark feeder walkway.", -52.0, None),
                 ("Clustered", "Lifecycle Clustering Engine", "System", "Consolidated 4 social reports along Udyog Vihar feeder corridor.", -40.0, None),
-                ("ActionPlanReady", "CivicLoop Action Router", "System", "Routed to City Streetlight & Power DISCOM Safety Desk.", -39.5, None),
-                ("Dispatched", "CivicLoop Open311 Adapter", "System", "Issued OPEN311-W11-7704 (36h SLA).", -39.0, None),
+                ("ActionPlanReady", "CivicGram Action Router", "System", "Routed to City Streetlight & Power DISCOM Safety Desk.", -39.5, None),
+                ("Dispatched", "CivicGram Open311 Adapter", "System", "Issued OPEN311-W11-7704 (36h SLA).", -39.0, None),
                 ("Acknowledged", "DISCOM Maintenance Zone-E", "Authority", "Fault traced to tripped underground junction contactor near pole #114.", -30.0, "Replacement relay awaited from Sector 18 depot."),
                 ("InProgress", "DISCOM Night Maintenance Van #4", "Authority", "Replacing feeder relay contactor and 3 damaged LED drivers.", -14.0, None),
                 ("PendingVerification", "DISCOM Night Maintenance Van #4", "Authority", "All 7 LED poles energized & tested. Requesting nearby night commuters to crowd-verify lux restoration.", -2.0, "Relay housing sealed against moisture."),
@@ -547,15 +834,15 @@ class CivicDatabase:
             official_done=[True, True, False, False],
             community_done=[True, True, False, False],
             timeline=[
-                ("Collected", "CivicLoop Share Gateway", "System", "Captured X report of burst water main at Sector 14 Market Gate.", -15.0, None),
+                ("Collected", "CivicGram Share Gateway", "System", "Captured X report of burst water main at Sector 14 Market Gate.", -15.0, None),
                 ("Clustered", "Lifecycle Clustering Engine", "System", "Grouped 2 overlapping reports within 30m.", -11.0, None),
-                ("ActionPlanReady", "CivicLoop Action Router", "System", "Matched Metropolitan Water Supply & Sewage Board + JalMitra Alliance.", -10.8, None),
-                ("Dispatched", "CivicLoop Open311 Adapter", "System", "Submitted OPEN311-W14-8902 (24h critical water loss SLA).", -10.5, None),
+                ("ActionPlanReady", "CivicGram Action Router", "System", "Matched Metropolitan Water Supply & Sewage Board + JalMitra Alliance.", -10.8, None),
+                ("Dispatched", "CivicGram Open311 Adapter", "System", "Submitted OPEN311-W14-8902 (24h critical water loss SLA).", -10.5, None),
                 ("Acknowledged", "Divisional Water Valve Control Room", "Authority", "Sub-valve isolation scheduled at 15:00 to avoid interrupting school hours; clamp team en route.", -3.0, "Two-hour supply shutoff required during collar weld."),
             ],
         )
 
-        # 5. #CL-2045 Closed Loop Example (Resolved — demonstrates proof of complete CivicLoop!)
+        # 5. #CL-2045 Closed Loop Example (Resolved — demonstrates proof of complete CivicGram!)
         self._insert_seed_issue(
             issue_id="issue-2045",
             issue_code="#CL-2045",
@@ -582,10 +869,10 @@ class CivicDatabase:
             official_done=[True, True, True, True],
             community_done=[True, True, True, True],
             timeline=[
-                ("Collected", "CivicLoop Ingestion Gateway", "System", "Captured hospital gate debris reports from X & Instagram.", -96.0, None),
+                ("Collected", "CivicGram Ingestion Gateway", "System", "Captured hospital gate debris reports from X & Instagram.", -96.0, None),
                 ("Clustered", "Lifecycle Clustering Engine", "System", "Grouped 3 verified reports at District Civil Hospital Gate 2.", -88.0, None),
-                ("ActionPlanReady", "CivicLoop Action Router", "System", "Routed via BuildSafe Enforcement Cell + Pedestrian First Trust.", -87.5, None),
-                ("Dispatched", "CivicLoop Open311 Adapter", "System", "Submitted priority ticket OPEN311-W03-3109.", -87.0, None),
+                ("ActionPlanReady", "CivicGram Action Router", "System", "Routed via BuildSafe Enforcement Cell + Pedestrian First Trust.", -87.5, None),
+                ("Dispatched", "CivicGram Open311 Adapter", "System", "Submitted priority ticket OPEN311-W03-3109.", -87.0, None),
                 ("Acknowledged", "Town Planning Enforcement Squad", "Authority", "Contractor served 12h clearance notice and fine under Municipal Bye-laws.", -76.0, None),
                 ("InProgress", "Municipal Debris Loader #2", "Authority", "Front-end loader clearing rubble and sweeping hospital emergency lane.", -64.0, None),
                 ("PendingVerification", "Town Planning Enforcement Squad", "Authority", "Clearance completed; submitted after-repair gate photo for community check.", -56.0, None),
@@ -971,9 +1258,9 @@ class CivicDatabase:
                 ),
             )
             for st, actor, note in [
-                ("Collected", "CivicLoop Share Gateway", f"Ingested {report_data['platform']} post; {report_data.get('privacy_summary', 'privacy verified')}."),
+                ("Collected", "CivicGram Share Gateway", f"Ingested {report_data['platform']} post; {report_data.get('privacy_summary', 'privacy verified')}."),
                 ("Clustered", "Lifecycle Clustering Engine", f"No existing match above threshold; initialized canonical Master Issue {code}."),
-                ("ActionPlanReady", "CivicLoop Action Router", f"Matched {issue_payload['ward_name']} GIS boundary & generated 2-Track Action Plan for {org['name']}."),
+                ("ActionPlanReady", "CivicGram Action Router", f"Matched {issue_payload['ward_name']} GIS boundary & generated 2-Track Action Plan for {org['name']}."),
             ]:
                 conn.execute(
                     """

@@ -1,6 +1,6 @@
 """Stage 2: Lifecycle-aware spatiotemporal + multimodal deduplication engine.
 
-Implements the hybrid merge gate specified in Section 4.2 of the CivicLoop report:
+Implements the hybrid merge gate specified in Section 4.2 of the CivicGram report:
   Match(r_i, r_j) = I(d_hav <= D_max) * I(|dt| <= dT_max) * [alpha * cos_text + (1 - alpha) * cos_img] >= tau
 """
 

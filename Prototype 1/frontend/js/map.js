@@ -1,5 +1,5 @@
 /**
- * Hybrid CivicLoop Map Engine:
+ * Hybrid CivicGram Map Engine:
  *   1. "3d-streets": Live WebGL MapLibre GL JS + Carto Voyager + 3D Extruded Buildings
  *   2. "satellite":  Live Esri World Imagery aerial photography + translucent 3D buildings & Ward GIS
  *   3. "blueprint":  Self-contained Urban Blueprint GIS SVG vector map (zero-network fallback)

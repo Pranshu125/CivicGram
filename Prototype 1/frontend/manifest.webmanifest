@@ -1,6 +1,6 @@
 {
-  "name": "CivicLoop — Local Action Companion",
-  "short_name": "CivicLoop",
+  "name": "CivicGram — Local Action Companion",
+  "short_name": "CivicGram",
   "description": "Turn social media local problem posts into grouped, routed, and crowd-verified civic action plans.",
   "start_url": "/mobile",
   "scope": "/",

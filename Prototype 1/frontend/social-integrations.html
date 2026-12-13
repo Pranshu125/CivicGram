@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0F2942" />
+  <title>CivicGram Social Intake Console</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg" />
+  <link rel="stylesheet" href="/static/css/civicgram.css" />
+  <style>
+    body { padding:24px; }
+    main { max-width:1180px; margin:0 auto; }
+    .glass-panel { margin:16px 0; padding:20px; border:1px solid var(--glass-border); border-radius:var(--radius-xl); background:var(--glass-elevated); backdrop-filter:var(--blur); box-shadow:var(--glass-shadow-sm); }
+    .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    label { display:block; margin:8px 0 5px; font-weight:700; }
+    input, select, textarea { width:100%; padding:10px 12px; border:1px solid var(--input-border); border-radius:var(--radius-md); color:var(--text-primary); background:var(--input-bg); font:inherit; }
+    textarea { min-height:100px; resize:vertical; }
+    button { min-height:40px; padding:9px 14px; border:1px solid var(--glass-border); border-radius:999px; color:var(--accent-ink); background:var(--accent-solid); font:inherit; font-weight:700; cursor:pointer; }
+    .secondary { color:var(--text-primary); background:var(--glass-subtle); }
+    .toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+    .muted { color:var(--text-muted); }
+    .status-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+    .status-box { padding:12px; border-radius:var(--radius-md); background:var(--glass-subtle); }
+    .table-wrap { overflow:auto; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th,td { padding:10px; text-align:left; border-bottom:1px solid var(--glass-hairline); vertical-align:top; }
+    code { overflow-wrap:anywhere; }
+    #message { min-height:1.4em; color:var(--text-secondary); }
+    @media(max-width:700px) { .form-grid,.status-grid { grid-template-columns:1fr; } body { padding:12px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="glass-panel">
+      <div class="toolbar"><img src="/static/logo.svg" alt="" width="42" height="42" /><div><h1 style="margin:0">CivicGram Social Intake</h1><p class="muted" style="margin:4px 0 0">Stage 2 operations — webhook intake, consent, and delivery queue</p></div></div>
+      <p id="message" role="status" aria-live="polite"></p>
+      <label for="adminKey">Integration admin key</label>
+      <div class="toolbar"><input id="adminKey" type="password" autocomplete="off" placeholder="Entered for this browser session only" /><button id="saveKey" class="secondary" type="button">Use key</button><button id="refresh" type="button">Refresh status</button></div>
+    </header>
+
+    <section class="glass-panel">
+      <h2>Provider readiness</h2>
+      <div id="readiness" class="status-grid"><div class="status-box muted">Enter the integration key to load configuration status.</div></div>
+      <p class="muted">Secret values are never shown here. Live delivery requires explicit provider credentials and <code>CIVICGRAM_SOCIAL_DELIVERY=live</code>.</p>
+    </section>
+
+    <section class="glass-panel">
+      <h2>Dry-run mention</h2>
+      <p class="muted">This passes a sample event through the parser and intake pipeline, creating a demonstration issue and queue records in the configured database. It does not contact Instagram or X; use a disposable local database for demonstrations.</p>
+      <div class="form-grid">
+        <div><label for="platform">Platform</label><select id="platform"><option value="x">X</option><option value="instagram">Instagram</option></select></div>
+        <div><label for="handle">Handle</label><input id="handle" value="demo_resident" /></div>
+      </div>
+      <label for="reportText">Mention text</label>
+      <textarea id="reportText">@CivicGram issue: large pothole causing cars to swerve near the school | location: Sector 14 Market Gate</textarea>
+      <div class="toolbar" style="margin-top:12px"><button id="runDryRun" type="button">Run dry-run</button><button id="pollX" class="secondary" type="button">Poll X mentions</button></div>
+      <pre id="dryResult" class="status-box" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+    </section>
+
+    <section class="glass-panel">
+      <div class="toolbar"><h2 style="margin-right:auto">Mention &amp; DM outbox</h2><button id="loadOutbox" class="secondary" type="button">Reload queue</button></div>
+      <div class="table-wrap"><table><thead><tr><th>Created</th><th>Platform</th><th>Type</th><th>Message</th><th>State</th><th>Action</th></tr></thead><tbody id="outboxRows"><tr><td colspan="6" class="muted">Load the queue to view deliveries.</td></tr></tbody></table></div>
+    </section>
+  </main>
+  <script>
+    const message = document.getElementById("message");
+    const keyInput = document.getElementById("adminKey");
+    keyInput.value = sessionStorage.getItem("civicgramIntegrationKey") || "";
+    const headers = () => ({ "X-CivicGram-Integration-Key": sessionStorage.getItem("civicgramIntegrationKey") || "" });
+    const say = (text) => { message.textContent = text; };
+    async function api(path, options = {}) {
+      const response = await fetch(path, { ...options, headers: { ...headers(), ...(options.headers || {}) } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
+      return data;
+    }
+    function flag(value) { return value ? "Ready" : "Not configured"; }
+    async function refreshStatus() {
+      const data = await api("/api/integrations/social/status");
+      const cells = [
+        ["Delivery mode", data.delivery_mode],
+        ["Instagram webhook verification", flag(data.instagram.webhook_verify_token && data.instagram.app_secret)],
+        ["Instagram mention read/reply", flag(data.instagram.access_token && data.instagram.account_id)],
+        ["X mention polling", flag(data.x.bearer_token && data.x.user_id)],
+        ["X inbound DM webhook", flag(data.x.consumer_secret)],
+        ["X replies and DMs", flag(data.x.user_access_token)],
+      ];
+      document.getElementById("readiness").innerHTML = cells.map(([title,value]) => `<div class="status-box"><strong>${title}</strong><div>${value}</div></div>`).join("");
+      await loadOutbox();
+      say("Provider status refreshed.");
+    }
+    async function loadOutbox() {
+      const data = await api("/api/integrations/social/outbox?limit=100");
+      const rows = document.getElementById("outboxRows");
+      if (!data.items.length) { rows.innerHTML = '<tr><td colspan="6" class="muted">No queued messages.</td></tr>'; return; }
+      rows.replaceChildren();
+      data.items.forEach((item) => {
+        const tr = document.createElement("tr");
+        [item.created_at, item.platform, item.delivery_type, item.payload.text || "", item.status].forEach((value) => {
+          const cell = document.createElement("td"); cell.textContent = String(value); tr.appendChild(cell);
+        });
+        const actionCell = document.createElement("td");
+        if (item.status === "queued" && !item.payload.dry_run) {
+          const button = document.createElement("button"); button.className = "dispatch secondary"; button.type = "button"; button.textContent = "Dispatch";
+          button.addEventListener("click", async () => {
+            try { await api(`/api/integrations/social/outbox/${encodeURIComponent(item.id)}/dispatch`, { method: "POST" }); await loadOutbox(); say("Delivery sent."); }
+            catch (error) { say(error.message); }
+          });
+          actionCell.appendChild(button);
+        } else { actionCell.textContent = item.payload.dry_run ? "Dry-run only" : "—"; }
+        tr.appendChild(actionCell); rows.appendChild(tr);
+      });
+    }
+    document.getElementById("saveKey").addEventListener("click", () => { sessionStorage.setItem("civicgramIntegrationKey", keyInput.value); say("Key saved for this browser session."); });
+    document.getElementById("refresh").addEventListener("click", () => refreshStatus().catch((error) => say(error.message)));
+    document.getElementById("loadOutbox").addEventListener("click", () => loadOutbox().catch((error) => say(error.message)));
+    document.getElementById("runDryRun").addEventListener("click", async () => {
+      const platform = document.getElementById("platform").value;
+      const event = { platform, event_id: `console:${Date.now()}`, event_type: "mention", external_user_id: `demo-${Date.now()}`, external_handle: document.getElementById("handle").value.trim(), text: document.getElementById("reportText").value, source_url: platform === "x" ? "https://x.com/demo/status/1" : "https://www.instagram.com/" , reply_to_id: "dry-run-post", comment_id: "dry-run-comment", media_id: "dry-run-media", dry_run: true };
+      try { const result = await api("/api/integrations/social/dry-run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(event) }); document.getElementById("dryResult").textContent = JSON.stringify(result, null, 2); await loadOutbox(); say("Dry-run completed. No social platform was contacted."); }
+      catch (error) { say(error.message); }
+    });
+    document.getElementById("pollX").addEventListener("click", async () => {
+      try { const result = await api("/api/integrations/social/x/poll", { method: "POST" }); document.getElementById("dryResult").textContent = JSON.stringify(result, null, 2); await loadOutbox(); say("X mention poll completed."); }
+      catch (error) { say(error.message); }
+    });
+  </script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 /**
- * CivicLoop GovTech Accessible SVG Icon & Data Visualization Module.
+ * CivicGram GovTech Accessible SVG Icon & Data Visualization Module.
  * Zero structural emojis; WCAG 2.2 AA contrast, pattern redundancy, and semantic ARIA labels.
  */
 
@@ -46,7 +46,7 @@ function formatNumeric(value) {
 }
 
 /**
- * Return an accessible inline SVG stroke icon for CivicLoop UI components.
+ * Return an accessible inline SVG stroke icon for CivicGram UI components.
  * @param {string} name - Icon identifier.
  * @param {number} [size=18] - Pixel width & height.
  * @returns {string} HTML SVG markup string.

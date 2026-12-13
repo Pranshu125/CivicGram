@@ -6,7 +6,7 @@ import {
   showToast,
   toggleAndSaveTheme,
 } from "./api_client.js";
-import { SpatialGlassMap } from "./map_glass.js";
+import { SpatialGlassMap } from "./map_spatial.js";
 
 let authState = null;
 let allIssues = [];
@@ -85,7 +85,7 @@ function renderContractList() {
   el.innerHTML = list.map((iss) => `
     <div class="feed-row" data-con-issue="${escapeHTML(iss.id)}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;">
-        <span class="mono" style="font-weight:700;color:var(--apple-blue);font-size:13px;">${escapeHTML(iss.issue_code)}</span>
+        <span class="mono" style="font-weight:700;color:var(--text-primary);font-size:13px;">${escapeHTML(iss.issue_code)}</span>
         <span class="status-badge st-${escapeHTML(iss.status)}">${escapeHTML(iss.status)}</span>
       </div>
       <div style="font-weight:600;font-size:14px;margin-bottom:3px;">${escapeHTML(iss.title)}</div>
@@ -234,6 +234,7 @@ async function init() {
   });
   document.getElementById("showAllToggle").addEventListener("change", renderContractList);
   document.getElementById("btnToggle3D").addEventListener("click", () => mapCtrl.toggle3DPitch());
+  document.querySelector("[data-map-layer='satellite']")?.addEventListener("click", (ev) => mapCtrl.setSatelliteMode(ev.currentTarget.getAttribute("aria-pressed") !== "true"));
   document.getElementById("btnMapFullscreen").addEventListener("click", () => mapCtrl.toggleFullscreen());
   document.getElementById("btnRefreshContracts").addEventListener("click", refreshAll);
   document.getElementById("btnCloseContractorDrawer").addEventListener("click", () => {

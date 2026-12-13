@@ -1,4 +1,4 @@
-"""Vercel FastAPI serverless entrypoint exposing CivicLoop app instance."""
+"""Vercel FastAPI serverless entrypoint exposing CivicGram app instance."""
 
 from backend.main import app
 

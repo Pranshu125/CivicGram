@@ -1,9 +1,10 @@
-"""FastAPI application entrypoint and REST/PWA endpoints for CivicLoop v1."""
+"""FastAPI application entrypoint and REST/PWA endpoints for CivicGram v1."""
 
 from __future__ import annotations
 
 import hmac
 import ipaddress
+import json
 import os
 import re
 import socket
@@ -12,7 +13,7 @@ from typing import Any, Optional
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import Cookie, FastAPI, File, Form, Header, HTTPException, Query, Response, UploadFile
+from fastapi import Body, Cookie, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -31,6 +32,7 @@ from .models import (
     HeadOfficeCreateCorporatorRequest,
     LoginRequest,
     RegisterRequest,
+    SocialAccountClaimRequest,
     TransitionRequest,
     UserProfileUpdateRequest,
     VerifyFixRequest,
@@ -54,12 +56,42 @@ from .services.routing import (
     generate_dispatch_payload,
     render_printable_dossier_html,
 )
+from .services.social_intake import (
+    event_key as social_event_key,
+    instagram_mention_events,
+    parse_claim_command,
+    parse_report_command,
+    parse_subscription_command,
+    verify_meta_signature,
+    verify_x_webhook_signature,
+    x_crc_response_token,
+    x_direct_message_events,
+    x_mentions_events,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
 IS_VERCEL = bool(os.environ.get("VERCEL"))
 DEFAULT_DB_PATH = "/tmp/civicloop.db" if IS_VERCEL else str(BASE_DIR / "data" / "civicloop.db")
 DEFAULT_UPLOAD_DIR = "/tmp/civicloop_uploads" if IS_VERCEL else str(BASE_DIR / "uploads")
+BRAND_NAME = "CivicGram"
+
+
+def _queue_social_issue_update(db: CivicDatabase, issue: dict[str, Any], update_key: str, message: str) -> int:
+    """Queue consented platform updates for this issue without sending them inline."""
+    queued = 0
+    for subscriber in db.list_social_issue_subscribers(issue["id"]):
+        item = db.enqueue_social_delivery(
+            idempotency_key=f"progress:{update_key}:{subscriber['platform']}:{subscriber['external_user_id']}",
+            platform=subscriber["platform"],
+            delivery_type="progress_dm",
+            recipient_id=subscriber["external_user_id"],
+            issue_id=issue["id"],
+            payload={"text": message, "issue_code": issue["issue_code"]},
+        )
+        if item.get("status") == "queued":
+            queued += 1
+    return queued
 
 
 def _synthesize_issue_title(category: str, landmark: str, caption: str) -> str:
@@ -145,7 +177,7 @@ def create_app(
     upload_dir: Optional[str] = None,
     seed_demo: bool = False,
 ) -> FastAPI:
-    """Construct the configured CivicLoop FastAPI application."""
+    """Construct the configured CivicGram FastAPI application."""
     resolved_db = db_path or os.environ.get("CIVICLOOP_DB_PATH") or DEFAULT_DB_PATH
     resolved_uploads = upload_dir or os.environ.get("CIVICLOOP_UPLOAD_DIR") or DEFAULT_UPLOAD_DIR
     os.makedirs(resolved_uploads, exist_ok=True)
@@ -156,9 +188,9 @@ def create_app(
         db.ensure_daily_progress_and_media_seeded(resolved_uploads)
 
     app = FastAPI(
-        title="CivicLoop API",
+        title=f"{BRAND_NAME} API",
         version="2.0.0",
-        description="Spatial civic governance with dedicated Citizen, Corporator, and Contractor apps.",
+        description="Social civic issue intake with dedicated Citizen, Corporator, and Contractor apps.",
     )
     app.state.db = db
     app.state.upload_dir = resolved_uploads
@@ -176,6 +208,14 @@ def create_app(
     @app.get("/login", response_class=HTMLResponse)
     def serve_login_page() -> FileResponse:
         return FileResponse(FRONTEND_DIR / "login.html")
+
+    @app.get("/integrations/social", response_class=HTMLResponse)
+    def serve_social_integrations_page() -> FileResponse:
+        return FileResponse(FRONTEND_DIR / "social-integrations.html")
+
+    @app.get("/claim-social", response_class=HTMLResponse)
+    def serve_social_claim_page() -> FileResponse:
+        return FileResponse(FRONTEND_DIR / "claim-social.html")
 
     @app.get("/citizen", response_class=HTMLResponse)
     def serve_citizen_page() -> FileResponse:
@@ -269,6 +309,23 @@ def create_app(
             "profile": profile,
             "redirect_url": ROLE_HOME_PATH.get(session["role"], "/citizen"),
         }
+
+    @app.post("/api/social-accounts/claim")
+    def claim_social_account(req: SocialAccountClaimRequest, response: Response) -> dict[str, Any]:
+        try:
+            account = db.claim_social_account(req.claim_token, req.username, req.password)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        session = build_session_from_account(account)
+        profile = db.upsert_user_profile(
+            role="Public", display_name=session["display_name"],
+            department_or_ward=session["department_or_ward"], keep_private=True,
+        )
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME, value=sign_session_token(session), httponly=True,
+            samesite="lax", max_age=60 * 60 * 24 * 7,
+        )
+        return {"session": session, "profile": profile, "redirect_url": "/citizen"}
 
     @app.post("/api/auth/login")
     def login(req: LoginRequest, response: Response) -> dict[str, Any]:
@@ -425,7 +482,7 @@ def create_app(
             resp = httpx.get(
                 "https://nominatim.openstreetmap.org/search",
                 params={"q": query, "format": "jsonv2", "limit": 5, "addressdetails": 1},
-                headers={"User-Agent": "CivicLoop-App/2.0"},
+                headers={"User-Agent": "CivicGram-App/2.0"},
                 timeout=4.0,
             )
             if resp.status_code == 200:
@@ -471,7 +528,7 @@ def create_app(
             resp = httpx.get(
                 "https://nominatim.openstreetmap.org/reverse",
                 params={"lat": lat, "lon": lon, "format": "jsonv2"},
-                headers={"User-Agent": "CivicLoop-App/2.0"},
+                headers={"User-Agent": "CivicGram-App/2.0"},
                 timeout=4.0,
             )
             if resp.status_code == 200:
@@ -514,7 +571,7 @@ def create_app(
         try:
             r = httpx.get(
                 raw_url,
-                headers={"User-Agent": "Mozilla/5.0 (compatible; CivicLoopLinkPreview/2.0)"},
+                headers={"User-Agent": "Mozilla/5.0 (compatible; CivicGramLinkPreview/2.0)"},
                 timeout=4.0,
                 follow_redirects=False,
             )
@@ -565,7 +622,7 @@ def create_app(
         issues = db.list_issues()
         return {
             "status": "ok",
-            "app": "CivicLoop v1",
+            "app": "CivicGram v1",
             "master_issues": len(issues),
             "consolidated_reports": sum(i["report_count"] for i in issues),
         }
@@ -793,7 +850,7 @@ def create_app(
                 updated_issue = db.record_transition(
                     issue_id=updated_issue["id"],
                     target_status="Dispatched",
-                    actor_name="CivicLoop Open311 Adapter",
+                    actor_name="CivicGram Open311 Adapter",
                     actor_role="System",
                     note=f"Auto-dispatched ticket {updated_issue['ticket_ref']} to {updated_issue['action_plan']['primary_org_name']} ({updated_issue['sla_hours']}h SLA).",
                     sla_deadline=deadline,
@@ -811,6 +868,335 @@ def create_app(
                 "issue": _enrich_issue_payload(updated_issue),
             },
         )
+
+    def require_integration_admin(supplied_key: Optional[str]) -> None:
+        expected_key = os.environ.get("CIVICGRAM_INTEGRATION_ADMIN_KEY", "")
+        if not expected_key:
+            raise HTTPException(status_code=503, detail="Social integration administration is not configured.")
+        if not supplied_key or not hmac.compare_digest(expected_key, supplied_key):
+            raise HTTPException(status_code=401, detail="A valid integration admin key is required.")
+
+    async def process_social_mention(event: dict[str, Any], platform: str) -> dict[str, Any]:
+        external_user_id = str(event.get("external_user_id") or "").strip()
+        event_id = str(event.get("event_id") or "").strip()
+        text = str(event.get("text") or "").strip()
+        provider_key = social_event_key(platform, f"{event_id}:{external_user_id}")
+        if not event_id or not external_user_id:
+            return {"status": "rejected", "reason": "Provider event ID and stable user ID are required."}
+
+        kind = str(event.get("event_type") or "mention")
+        if not db.create_social_event(
+            provider_key, platform, kind, "processing", external_user_id=external_user_id,
+        ):
+            return {"status": "duplicate", "event_id": event_id}
+
+        try:
+            claim_code = parse_claim_command(text)
+            if claim_code:
+                account = db.create_or_get_social_reporter(
+                    platform, external_user_id, str(event.get("external_handle") or ""),
+                )
+                issue = db.get_issue(claim_code)
+                if not issue or not db.social_user_has_issue(platform, external_user_id, issue["id"]):
+                    db.update_social_event(provider_key, "rejected", account_id=account["id"], detail="Claim request does not match this reporter's issue.")
+                    return {"status": "rejected", "reason": "That ticket is not linked to this social account."}
+                claim_token = db.create_social_claim_token(account["id"])
+                base_url = os.environ.get("CIVICGRAM_PUBLIC_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
+                claim_url = f"{base_url}/claim-social#token={claim_token}"
+                db.enqueue_social_delivery(
+                    idempotency_key=f"claim:{provider_key}", platform=platform, delivery_type="dm",
+                    recipient_id=external_user_id, issue_id=issue["id"],
+                    payload={"text": f"Claim your CivicGram reporter account for {issue['issue_code']} using this one-time link (expires in 30 minutes): {claim_url}", "dry_run": bool(event.get("dry_run"))},
+                )
+                db.update_social_event(provider_key, "claim_sent", account_id=account["id"], issue_id=issue["id"])
+                return {"status": "claim_sent", "issue_code": issue["issue_code"]}
+
+            command = parse_subscription_command(text)
+            if command[0]:
+                account = db.create_or_get_social_reporter(
+                    platform, external_user_id, str(event.get("external_handle") or ""),
+                )
+                issue = db.get_issue(command[1] or "")
+                if not issue:
+                    db.update_social_event(provider_key, "rejected", account_id=account["id"], detail="Unknown issue code in subscription command.")
+                    return {"status": "rejected", "reason": "Unknown ticket code."}
+                opted_in = command[0] == "subscribe"
+                db.set_social_issue_subscription(platform, external_user_id, issue["id"], opted_in)
+                acknowledgement = (
+                    f"You are subscribed to progress updates for {issue['issue_code']}. Reply STOP {issue['issue_code']} to unsubscribe."
+                    if opted_in else f"Progress updates for {issue['issue_code']} have been stopped."
+                )
+                delivery_type = "dm" if kind == "message" else "public_reply"
+                outbox_payload: dict[str, Any] = {"text": acknowledgement, "dry_run": bool(event.get("dry_run"))}
+                if delivery_type == "public_reply":
+                    outbox_payload["reply_to_id"] = event.get("reply_to_id")
+                db.enqueue_social_delivery(
+                    idempotency_key=f"ack:{provider_key}", platform=platform, delivery_type=delivery_type,
+                    recipient_id=external_user_id, issue_id=issue["id"], payload=outbox_payload,
+                )
+                db.update_social_event(provider_key, "subscribed" if opted_in else "unsubscribed", account_id=account["id"], issue_id=issue["id"])
+                return {"status": "subscribed" if opted_in else "unsubscribed", "issue_code": issue["issue_code"]}
+
+            parsed = parse_report_command(text)
+            if not parsed:
+                if kind == "mention":
+                    reply = "To report, mention @CivicGram and use: issue: <problem> | location: <landmark or latitude, longitude>. Add a photo if available."
+                    payload = {"text": reply, "reply_to_id": event.get("reply_to_id"), "comment_id": event.get("comment_id"), "media_id": event.get("media_id"), "dry_run": bool(event.get("dry_run"))}
+                    db.enqueue_social_delivery(
+                        idempotency_key=f"format:{provider_key}", platform=platform, delivery_type="public_reply",
+                        recipient_id=external_user_id, payload=payload,
+                    )
+                db.update_social_event(provider_key, "incomplete", detail="Required issue and location fields were missing or invalid.")
+                return {"status": "incomplete", "expected_format": "issue: <problem> | location: <landmark or latitude, longitude>"}
+
+            caption = f"{parsed['issue']}. Location: {parsed['location']}"
+            response = await ingest_social_report(
+                caption=caption,
+                source_url=event.get("source_url"),
+                platform="Instagram" if platform == "instagram" else "X",
+                author_handle=("@" + str(event.get("external_handle") or "social_reporter").lstrip("@")),
+                lat=parsed.get("lat"),
+                lon=parsed.get("lon"),
+                blur_pii=True,
+                keep_private=True,
+                use_osm_lookup=parsed.get("lat") is None,
+                auto_dispatch=False,
+                image=None,
+                civicloop_session=None,
+            )
+            if response.status_code >= 400:
+                body = json.loads(response.body.decode("utf-8"))
+                detail = body.get("detail", body)
+                db.update_social_event(provider_key, "rejected", detail=str(detail))
+                return {"status": "rejected", "reason": detail}
+            result = json.loads(response.body.decode("utf-8"))
+            issue = result["issue"]
+            account = db.create_or_get_social_reporter(
+                platform, external_user_id, str(event.get("external_handle") or ""),
+            )
+            ward = issue.get("ward_name") or "the assigned ward"
+            reply = (
+                f"Logged as {issue['issue_code']} in {ward}. DM CLAIM {issue['issue_code']} to set up your reporter account. "
+                f"DM SUBSCRIBE {issue['issue_code']} to opt in to progress messages. CivicGram will not send progress DMs without your consent."
+            )
+            payload = {
+                "text": reply,
+                "reply_to_id": event.get("reply_to_id"),
+                "comment_id": event.get("comment_id"),
+                "media_id": event.get("media_id"),
+                "dry_run": bool(event.get("dry_run")),
+            }
+            db.enqueue_social_delivery(
+                idempotency_key=f"reply:{provider_key}", platform=platform, delivery_type="public_reply",
+                recipient_id=external_user_id, issue_id=issue["id"], payload=payload,
+            )
+            db.update_social_event(provider_key, "accepted", account_id=account["id"], issue_id=issue["id"], detail=issue["issue_code"])
+            return {"status": "accepted", "action": result["action"], "issue_code": issue["issue_code"], "ward": ward}
+        except HTTPException as exc:
+            db.update_social_event(provider_key, "rejected", detail=str(exc.detail))
+            return {"status": "rejected", "reason": exc.detail}
+        except Exception as exc:
+            db.update_social_event(provider_key, "failed", detail=str(exc))
+            return {"status": "failed", "reason": "Intake processing failed; inspect the integration event log."}
+
+    @app.get("/api/webhooks/instagram")
+    def verify_instagram_webhook(
+        mode: Optional[str] = Query(default=None, alias="hub.mode"),
+        verify_token: Optional[str] = Query(default=None, alias="hub.verify_token"),
+        challenge: Optional[str] = Query(default=None, alias="hub.challenge"),
+    ) -> Response:
+        expected = os.environ.get("INSTAGRAM_WEBHOOK_VERIFY_TOKEN", "")
+        if mode == "subscribe" and expected and verify_token and hmac.compare_digest(expected, verify_token):
+            return Response(content=challenge or "", media_type="text/plain")
+        raise HTTPException(status_code=403, detail="Instagram webhook verification failed.")
+
+    @app.post("/api/webhooks/instagram")
+    async def receive_instagram_webhook(request: Request, signature: Optional[str] = Header(default=None, alias="X-Hub-Signature-256")) -> dict[str, Any]:
+        app_secret = os.environ.get("INSTAGRAM_APP_SECRET", "")
+        body = await request.body()
+        if not verify_meta_signature(body, signature, app_secret):
+            raise HTTPException(status_code=401, detail="Invalid Instagram webhook signature.")
+        try:
+            payload = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise HTTPException(status_code=400, detail="Webhook body must be valid JSON.") from exc
+
+        updates = instagram_mention_events(payload)
+        access_token = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "")
+        graph_version = os.environ.get("META_GRAPH_API_VERSION", "v27.0")
+        processed: list[dict[str, Any]] = []
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            for update in updates:
+                if update["event_type"] == "message":
+                    processed.append(await process_social_mention(update, "instagram"))
+                    continue
+                if not access_token:
+                    processed.append({"status": "unavailable", "reason": "Instagram access token is not configured."})
+                    continue
+                try:
+                    fields = f"mentioned_comment.comment_id({update['comment_id']}){{id,text,from,timestamp,media}}"
+                    response = await client.get(
+                        f"https://graph.facebook.com/{graph_version}/{update['account_id']}",
+                        params={"fields": fields, "access_token": access_token},
+                    )
+                    response.raise_for_status()
+                    comment = response.json().get("mentioned_comment", {})
+                    author = comment.get("from") or {}
+                    event = {
+                        **update,
+                        "external_user_id": str(author.get("id") or ""),
+                        "external_handle": str(author.get("username") or ""),
+                        "text": str(comment.get("text") or ""),
+                        "source_url": None,
+                    }
+                    processed.append(await process_social_mention(event, "instagram"))
+                except httpx.HTTPError:
+                    processed.append({"status": "unavailable", "reason": "Instagram could not resolve the mention comment."})
+        return {"received": len(updates), "processed": processed}
+
+    @app.get("/api/webhooks/x")
+    def verify_x_webhook(crc_token: Optional[str] = Query(default=None)) -> dict[str, str]:
+        consumer_secret = os.environ.get("X_CONSUMER_SECRET", "")
+        if not crc_token or not consumer_secret:
+            raise HTTPException(status_code=403, detail="X webhook CRC verification is not configured.")
+        return {"response_token": x_crc_response_token(crc_token, consumer_secret)}
+
+    @app.post("/api/webhooks/x")
+    async def receive_x_webhook(request: Request, signature: Optional[str] = Header(default=None, alias="X-Twitter-Webhooks-Signature")) -> dict[str, Any]:
+        consumer_secret = os.environ.get("X_CONSUMER_SECRET", "")
+        body = await request.body()
+        if not verify_x_webhook_signature(body, signature, consumer_secret):
+            raise HTTPException(status_code=401, detail="Invalid X webhook signature.")
+        try:
+            payload = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise HTTPException(status_code=400, detail="Webhook body must be valid JSON.") from exc
+        events = x_direct_message_events(payload, os.environ.get("X_USER_ID", ""))
+        results = [await process_social_mention(event, "x") for event in events]
+        return {"received": len(events), "processed": results}
+
+    @app.post("/api/integrations/social/x/poll")
+    async def poll_x_mentions(x_civicgram_integration_key: Optional[str] = Header(default=None, alias="X-CivicGram-Integration-Key")) -> dict[str, Any]:
+        require_integration_admin(x_civicgram_integration_key)
+        token = os.environ.get("X_BEARER_TOKEN", "")
+        user_id = os.environ.get("X_USER_ID", "")
+        if not token or not user_id:
+            raise HTTPException(status_code=503, detail="X_BEARER_TOKEN and X_USER_ID are required for mention polling.")
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            response = await client.get(
+                f"https://api.x.com/2/users/{user_id}/mentions",
+                headers={"Authorization": f"Bearer {token}"},
+                params={"max_results": 100, "tweet.fields": "author_id,created_at,geo,attachments", "expansions": "author_id", "user.fields": "username"},
+            )
+            if response.status_code >= 400:
+                raise HTTPException(status_code=502, detail=f"X mention polling failed with HTTP {response.status_code}.")
+            events = x_mentions_events(response.json())
+        results = [await process_social_mention(event, "x") for event in events]
+        return {"received": len(events), "processed": results}
+
+    @app.get("/api/integrations/social/status")
+    def get_social_integration_status(
+        x_civicgram_integration_key: Optional[str] = Header(default=None, alias="X-CivicGram-Integration-Key"),
+    ) -> dict[str, Any]:
+        require_integration_admin(x_civicgram_integration_key)
+        return {
+            "delivery_mode": os.environ.get("CIVICGRAM_SOCIAL_DELIVERY", "dry_run").lower(),
+            "instagram": {
+                "webhook_verify_token": bool(os.environ.get("INSTAGRAM_WEBHOOK_VERIFY_TOKEN")),
+                "app_secret": bool(os.environ.get("INSTAGRAM_APP_SECRET")),
+                "access_token": bool(os.environ.get("INSTAGRAM_ACCESS_TOKEN")),
+                "account_id": bool(os.environ.get("INSTAGRAM_ACCOUNT_ID")),
+            },
+            "x": {
+                "bearer_token": bool(os.environ.get("X_BEARER_TOKEN")),
+                "user_id": bool(os.environ.get("X_USER_ID")),
+                "user_access_token": bool(os.environ.get("X_USER_ACCESS_TOKEN")),
+                "consumer_secret": bool(os.environ.get("X_CONSUMER_SECRET")),
+            },
+        }
+
+    @app.post("/api/integrations/social/dry-run")
+    async def dry_run_social_mention(
+        event: dict[str, Any] = Body(...),
+        x_civicgram_integration_key: Optional[str] = Header(default=None, alias="X-CivicGram-Integration-Key"),
+    ) -> dict[str, Any]:
+        require_integration_admin(x_civicgram_integration_key)
+        if os.environ.get("CIVICGRAM_ENABLE_DRY_RUN", "true").lower() not in {"1", "true", "yes"}:
+            raise HTTPException(status_code=404, detail="Dry-run intake is disabled.")
+        platform = str(event.get("platform") or "").lower()
+        if platform not in {"instagram", "x"}:
+            raise HTTPException(status_code=422, detail="platform must be instagram or x.")
+        return await process_social_mention(event, platform)
+
+    @app.get("/api/integrations/social/outbox")
+    def get_social_outbox(
+        limit: int = Query(default=100, ge=1, le=500),
+        x_civicgram_integration_key: Optional[str] = Header(default=None, alias="X-CivicGram-Integration-Key"),
+    ) -> dict[str, Any]:
+        require_integration_admin(x_civicgram_integration_key)
+        return {"items": db.list_social_outbox(limit=limit)}
+
+    @app.post("/api/integrations/social/outbox/{outbox_id}/dispatch")
+    async def dispatch_social_outbox(
+        outbox_id: str,
+        x_civicgram_integration_key: Optional[str] = Header(default=None, alias="X-CivicGram-Integration-Key"),
+    ) -> dict[str, Any]:
+        require_integration_admin(x_civicgram_integration_key)
+        if os.environ.get("CIVICGRAM_SOCIAL_DELIVERY", "dry_run").lower() != "live":
+            raise HTTPException(status_code=409, detail="Live delivery is disabled. Set CIVICGRAM_SOCIAL_DELIVERY=live after provider setup.")
+        if IS_VERCEL:
+            raise HTTPException(status_code=409, detail="Live social intake requires a persistent database; the current serverless SQLite path is ephemeral.")
+        item = next((row for row in db.list_social_outbox(limit=500) if row["id"] == outbox_id), None)
+        if not item:
+            raise HTTPException(status_code=404, detail="Outbox item not found.")
+        if item["status"] != "queued":
+            raise HTTPException(status_code=409, detail=f"Outbox item is {item['status']} and cannot be sent again.")
+        if item["payload"].get("dry_run"):
+            raise HTTPException(status_code=409, detail="This item was created by a dry-run and cannot be sent to a social platform.")
+        text = str(item["payload"].get("text") or "")
+        platform = item["platform"]
+        delivery_type = item["delivery_type"]
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                if platform == "instagram":
+                    token = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "")
+                    account_id = os.environ.get("INSTAGRAM_ACCOUNT_ID", "")
+                    if not token or not account_id:
+                        raise HTTPException(status_code=503, detail="Instagram access token and account ID are required.")
+                    version = os.environ.get("META_GRAPH_API_VERSION", "v27.0")
+                    if delivery_type == "public_reply":
+                        payload = item["payload"]
+                        endpoint = f"https://graph.facebook.com/{version}/{account_id}/mentions"
+                        data = {"comment_id": payload.get("comment_id"), "media_id": payload.get("media_id"), "message": text, "access_token": token}
+                    else:
+                        endpoint = f"https://graph.facebook.com/{version}/{account_id}/messages"
+                        data = {"recipient": json.dumps({"id": item['recipient_id']}), "message": json.dumps({"text": text}), "access_token": token}
+                    response = await client.post(endpoint, data=data)
+                elif platform == "x":
+                    token = os.environ.get("X_USER_ACCESS_TOKEN", "")
+                    if not token:
+                        raise HTTPException(status_code=503, detail="X_USER_ACCESS_TOKEN with post and DM write permissions is required.")
+                    if delivery_type == "public_reply":
+                        response = await client.post(
+                            "https://api.x.com/2/tweets", headers={"Authorization": f"Bearer {token}"},
+                            json={"text": text, "reply": {"in_reply_to_tweet_id": item["payload"].get("reply_to_id")} },
+                        )
+                    else:
+                        response = await client.post(
+                            f"https://api.x.com/2/dm_conversations/with/{item['recipient_id']}/messages",
+                            headers={"Authorization": f"Bearer {token}"}, json={"text": text},
+                        )
+                else:
+                    raise HTTPException(status_code=422, detail="Unsupported social platform.")
+                if response.status_code >= 400:
+                    raise HTTPException(status_code=502, detail=f"Provider rejected delivery with HTTP {response.status_code}.")
+            db.update_social_outbox(outbox_id, "sent")
+            return {"id": outbox_id, "status": "sent"}
+        except HTTPException:
+            raise
+        except httpx.HTTPError as exc:
+            db.update_social_outbox(outbox_id, "failed", str(exc))
+            raise HTTPException(status_code=502, detail="Provider delivery failed; the outbox item is marked failed.") from exc
 
     @app.post("/api/issues/{issue_id}/checklist")
     def toggle_checklist(issue_id: str, req: ActionStepToggleRequest) -> dict[str, Any]:
@@ -872,7 +1258,7 @@ def create_app(
         updated = db.record_transition(
             issue_id=issue["id"],
             target_status="Dispatched",
-            actor_name="CivicLoop Open311 Adapter",
+            actor_name="CivicGram Open311 Adapter",
             actor_role="System",
             note=f"Dispatched GeoReport {issue['ticket_ref']} & official notice to {issue['action_plan']['primary_org_name']} (SLA: {issue['sla_hours']}h).",
             sla_deadline=deadline,
@@ -898,7 +1284,7 @@ def create_app(
         headers = {}
         if download:
             safe_code = issue["issue_code"].replace("#", "")
-            headers["Content-Disposition"] = f'attachment; filename="CivicLoop_Dossier_{safe_code}.html"'
+            headers["Content-Disposition"] = f'attachment; filename="CivicGram_Dossier_{safe_code}.html"'
         return HTMLResponse(content=html_doc, headers=headers)
 
     @app.post("/api/issues/{issue_id}/transition")
@@ -947,6 +1333,10 @@ def create_app(
             proof_image_url=req.proof_image_url,
             eta_hours=next_eta,
         )
+        _queue_social_issue_update(
+            db, updated, f"transition:{updated['id']}:{updated['status']}:{updated['updated_at']}",
+            f"{updated['issue_code']} update: status is now {updated['status']}. Open CivicGram to view the full timeline.",
+        )
         return {"issue": _enrich_issue_payload(updated)}
 
     @app.post("/api/issues/{issue_id}/daily-progress")
@@ -976,6 +1366,13 @@ def create_app(
             blockers=req.blockers.strip() if req.blockers else None,
             photo_url=req.photo_url,
             report_date=req.report_date,
+        )
+        latest_log = (updated.get("daily_progress") or [{}])[0]
+        _queue_social_issue_update(
+            db, updated, f"daily:{latest_log.get('id') or updated['updated_at']}",
+            f"{updated['issue_code']} field progress: {req.progress_percent}% complete. "
+            f"Completed: {req.work_completed.strip()[:320]} Next: {req.next_day_plan.strip()[:220]}"
+            + (f" Blockers: {req.blockers.strip()[:160]}" if req.blockers and req.blockers.strip() else ""),
         )
         return {"issue": _enrich_issue_payload(updated)}
 
@@ -1061,6 +1458,10 @@ def create_app(
                 sla_deadline=new_deadline,
                 eta_hours=issue["sla_hours"],
             )
+        _queue_social_issue_update(
+            db, updated, f"verification:{updated['id']}:{updated['status']}:{updated['updated_at']}",
+            f"{updated['issue_code']} update: a resident marked the repair {updated['status'].lower()}. View CivicGram for details.",
+        )
         return {"issue": _enrich_issue_payload(updated)}
 
     @app.post("/api/system/check-sla")
@@ -1075,7 +1476,7 @@ def create_app(
                 db.record_transition(
                     issue_id=issue["id"],
                     target_status="Escalated",
-                    actor_name="CivicLoop SLA Watchdog",
+                    actor_name="CivicGram SLA Watchdog",
                     actor_role="System",
                     note=f"SLA deadline ({issue['sla_hours']}h) elapsed without agency acknowledgement. Escalated to {esc_org}.",
                 )

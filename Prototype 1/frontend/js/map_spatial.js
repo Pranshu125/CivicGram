@@ -1,5 +1,5 @@
 /**
- * Spatial Apple-Maps-like MapLibre GL JS controller with 3D OSM extruded buildings,
+ * Spatial 3D MapLibre GL JS controller with extruded OSM buildings,
  * fullscreen toggle, click-to-drop-pin, and double-click issue quick menu.
  */
 
@@ -27,6 +27,7 @@ export class SpatialGlassMap {
     this.selectedId = null;
     this.contextIssue = null;
     this.pickMode = false;
+    this.satelliteMode = false;
     this.init();
   }
 
@@ -44,6 +45,12 @@ export class SpatialGlassMap {
           tileSize: 256,
           attribution: "© OpenStreetMap contributors",
         },
+        satellite: {
+          type: "raster",
+          tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+          tileSize: 256,
+          attribution: "Esri World Imagery",
+        },
         openfreemap: {
           type: "vector",
           url: "https://tiles.openfreemap.org/planet",
@@ -51,6 +58,7 @@ export class SpatialGlassMap {
       },
       layers: [
         { id: "osm-base", type: "raster", source: "osm", paint: { "raster-saturation": -0.15 } },
+        { id: "satellite-imagery", type: "raster", source: "satellite", layout: { visibility: "none" } },
         {
           id: "3d-buildings",
           source: "openfreemap",
@@ -88,8 +96,17 @@ export class SpatialGlassMap {
               tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
               tileSize: 256,
             },
+            satellite: {
+              type: "raster",
+              tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+              tileSize: 256,
+              attribution: "Esri World Imagery",
+            },
           },
-          layers: [{ id: "osm-base", type: "raster", source: "osm" }],
+          layers: [
+            { id: "osm-base", type: "raster", source: "osm" },
+            { id: "satellite-imagery", type: "raster", source: "satellite", layout: { visibility: "none" } },
+          ],
         },
         center: DEFAULT_CENTER,
         zoom: 14,
@@ -109,6 +126,18 @@ export class SpatialGlassMap {
     this.map.on("error", () => {
       // Quietly handle external vector tile hiccups while preserving raster OSM layer
     });
+  }
+
+  setSatelliteMode(enabled) {
+    this.satelliteMode = Boolean(enabled);
+    if (this.map && this.map.getLayer("satellite-imagery")) {
+      this.map.setLayoutProperty("satellite-imagery", "visibility", this.satelliteMode ? "visible" : "none");
+    }
+    const button = this.stageEl?.querySelector("[data-map-layer='satellite']");
+    if (button) {
+      button.setAttribute("aria-pressed", this.satelliteMode ? "true" : "false");
+      button.textContent = this.satelliteMode ? "Street Map" : "Satellite";
+    }
   }
 
   setPickMode(enabled) {

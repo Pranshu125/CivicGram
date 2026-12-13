@@ -1,1 +1,1 @@
-"""Domain pipeline services for CivicLoop v1."""
+"""Domain pipeline services for CivicGram v1."""

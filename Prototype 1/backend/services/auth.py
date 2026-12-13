@@ -1,4 +1,4 @@
-"""Password hashing, signed cookie session, and privacy masking helpers for CivicLoop."""
+"""Password hashing, signed cookie session, and privacy masking helpers for CivicGram."""
 
 from __future__ import annotations
 
