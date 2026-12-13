@@ -6,7 +6,7 @@
 
 ---
 
-**Project:** CivicLoop GovTech
+**Project:** CivicGram GovTech
 **Generated:** 2026-12-09 21:33:17
 **Category:** Government/Public Service
 **Token files:** `tokens.json` (W3C Design Tokens Community Group JSON).

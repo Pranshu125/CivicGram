@@ -315,7 +315,7 @@ async function quickLoginAs(role, keepPrivate = null) {
     }),
   });
   state.session = res.session;
-  localStorage.setItem("civicloop_session", JSON.stringify(res.session));
+  localStorage.setItem("civicgram_session", JSON.stringify(res.session));
   if (role === "Contractor") state.activeTab = "daily";
   if (role === "Public" && state.activeTab === "open311") state.activeTab = "evidence";
   if (role !== "Contractor") state.filters.myCrewOnly = false;
@@ -425,14 +425,14 @@ async function initSession() {
     const authRes = await apiJson("/api/auth/me");
     if (authRes.authenticated && authRes.session) {
       state.session = authRes.session;
-      localStorage.setItem("civicloop_session", JSON.stringify(authRes.session));
+      localStorage.setItem("civicgram_session", JSON.stringify(authRes.session));
     }
   } catch {
     // fallback below
   }
   if (!state.session) {
     try {
-      const saved = localStorage.getItem("civicloop_session");
+      const saved = localStorage.getItem("civicgram_session");
       if (saved) state.session = JSON.parse(saved);
     } catch {
       state.session = null;

@@ -10,9 +10,9 @@ import os
 import secrets
 from typing import Any, Optional
 
-SESSION_COOKIE_NAME = "civicloop_session"
-_SECRET = os.environ.get("CIVICLOOP_SESSION_SECRET", "civicloop-exhibition2-session-key")
-HEAD_OFFICE_PROVISION_KEY = os.environ.get("CIVICLOOP_HEAD_OFFICE_KEY", "CIVICLOOP-HO-2026")
+SESSION_COOKIE_NAME = "civicgram_session"
+_SECRET = os.environ.get("CIVICGRAM_SESSION_SECRET", "civicgram-exhibition2-session-key")
+HEAD_OFFICE_PROVISION_KEY = os.environ.get("CIVICGRAM_HEAD_OFFICE_KEY", "CIVICGRAM-HO-2026")
 
 
 def hash_password(password: str, salt: Optional[str] = None) -> tuple[str, str]:

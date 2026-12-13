@@ -58,7 +58,7 @@ CATEGORY_FIELD_TEMPLATES: dict[str, dict[str, str]] = {
 
 def _resolve_ollama_url(ollama_url: Optional[str] = None) -> str:
     """Resolve the local Ollama base URL at call time with zero external endpoints."""
-    raw = ollama_url or os.environ.get("CIVICLOOP_OLLAMA_URL") or DEFAULT_OLLAMA_URL
+    raw = ollama_url or os.environ.get("CIVICGRAM_OLLAMA_URL") or DEFAULT_OLLAMA_URL
     cleaned = raw.strip().rstrip("/")
     return cleaned or DEFAULT_OLLAMA_URL
 

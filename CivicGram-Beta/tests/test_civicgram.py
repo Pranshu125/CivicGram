@@ -1,4 +1,4 @@
-"""Comprehensive unit & integration test suite for CivicLoop v1."""
+"""Comprehensive unit & integration test suite for CivicGram v1."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from backend.main import create_app
 
 @pytest.fixture()
 def client(tmp_path: Path) -> TestClient:
-    db_file = str(tmp_path / "test_civicloop.db")
+    db_file = str(tmp_path / "test_civicgram.db")
     uploads_dir = str(tmp_path / "uploads")
     app = create_app(db_path=db_file, upload_dir=uploads_dir, seed_demo=True)
     return TestClient(app)
@@ -29,7 +29,7 @@ def client(tmp_path: Path) -> TestClient:
 
 @pytest.fixture()
 def clean_client(tmp_path: Path) -> TestClient:
-    db_file = str(tmp_path / "clean_civicloop.db")
+    db_file = str(tmp_path / "clean_civicgram.db")
     uploads_dir = str(tmp_path / "uploads")
     app = create_app(db_path=db_file, upload_dir=uploads_dir, seed_demo=False)
     return TestClient(app)
@@ -598,7 +598,7 @@ def test_role_rbac_and_contractor_assignment(client: TestClient) -> None:
 
 
 def test_ai_status_and_local_copilot_fallback(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CIVICLOOP_OLLAMA_URL", "http://127.0.0.1:19999")
+    monkeypatch.setenv("CIVICGRAM_OLLAMA_URL", "http://127.0.0.1:19999")
 
     status_resp = client.get("/api/ai/status")
     assert status_resp.status_code == 200
@@ -848,7 +848,7 @@ def test_clean_slate_separate_pages_profile_and_real_lifecycle(clean_client: Tes
     ok_ho = clean_client.post(
         "/api/head-office/corporators",
         json={"username": "mc.w09", "password": "Ward09@HO2026", "display_name": "Ward 9 Officer", "department_or_ward": "Ward 9 Office"},
-        headers={"X-Head-Office-Key": "CIVICLOOP-HO-2026"},
+        headers={"X-Head-Office-Key": "CIVICGRAM-HO-2026"},
     )
     assert ok_ho.status_code == 201
 
