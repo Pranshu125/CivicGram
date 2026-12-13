@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>Live Deployment:</strong> <a href="https://civicloop-orpin.vercel.app">https://civicloop-orpin.vercel.app</a> ·
+  <strong>Live Deployment:</strong> <a href="https://civicgram-pranshu125.vercel.app">https://civicgram-pranshu125.vercel.app</a> ·
   <strong>Research Report:</strong> <a href="./Reports%20%26%20Slides/RESEARCH_REPORT.md">RESEARCH_REPORT.md</a> ·
   <strong>PDF Paper:</strong> <a href="./Reports%20%26%20Slides/CivicGram_Research_Report.pdf">CivicGram_Research_Report.pdf</a>
 </p>

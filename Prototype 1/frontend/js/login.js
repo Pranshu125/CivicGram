@@ -1,4 +1,4 @@
-import { apiJSON, initSavedTheme, toggleAndSaveTheme } from "./api_client.js";
+import { apiJSON, initSavedTheme, isSoundEnabled, playUiSound, setSoundEnabled, toggleAndSaveTheme } from "./api_client.js?v=20261213c";
 
 const ROLE_META = {
   Public: {
@@ -81,20 +81,21 @@ function updateThemeButton() {
   document.getElementById("themeToggleBtn").textContent = dark ? "Light" : "Dark";
 }
 
+function updateSoundButton() {
+  const btn = document.getElementById("soundToggleBtn");
+  if (btn) btn.textContent = isSoundEnabled() ? "Sound: On" : "Sound: Off";
+}
+
 async function init() {
   initSavedTheme(null);
   updateThemeButton();
+  updateSoundButton();
 
   const params = new URLSearchParams(window.location.search);
   const nextSlug = (params.get("next") || "").toLowerCase();
   if (nextSlug === "corporator") selectRole("Municipal Corporator");
   else if (nextSlug === "contractor") selectRole("Contractor");
   else selectRole("Public");
-
-  try {
-    const me = await apiJSON("/api/auth/me");
-    isAuthenticated = Boolean(me.authenticated);
-  } catch {}
 
   document.querySelectorAll(".role-tab").forEach((btn) => {
     btn.addEventListener("click", () => selectRole(btn.dataset.role));
@@ -110,6 +111,21 @@ async function init() {
     await toggleAndSaveTheme(isAuthenticated);
     updateThemeButton();
   });
+
+  const soundBtn = document.getElementById("soundToggleBtn");
+  if (soundBtn) {
+    soundBtn.addEventListener("click", () => {
+      const next = !isSoundEnabled();
+      setSoundEnabled(next);
+      updateSoundButton();
+      if (next) playUiSound("tap");
+    });
+  }
+
+  try {
+    const me = await apiJSON("/api/auth/me");
+    isAuthenticated = Boolean(me.authenticated);
+  } catch {}
 
   document.getElementById("loginForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -162,8 +178,10 @@ async function init() {
           },
         });
       }
+      playUiSound("success");
       window.location.href = res.redirect_url || "/citizen";
     } catch (err) {
+      playUiSound("error");
       errEl.textContent = err.message || "Authentication failed.";
       errEl.style.display = "block";
       submitBtn.disabled = false;

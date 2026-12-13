@@ -5,8 +5,8 @@ import {
   requireRoleSession,
   showToast,
   toggleAndSaveTheme,
-} from "./api_client.js";
-import { SpatialGlassMap } from "./map_spatial.js";
+} from "./api_client.js?v=20261213c";
+import { SpatialGlassMap } from "./map_spatial.js?v=20261213c";
 
 let authState = null;
 let allIssues = [];

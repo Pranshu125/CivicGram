@@ -3,7 +3,7 @@
  * fullscreen toggle, click-to-drop-pin, and double-click issue quick menu.
  */
 
-import { showToast, statusColor } from "./api_client.js";
+import { showToast, statusColor } from "./api_client.js?v=20261213c";
 
 const DEFAULT_CENTER = [77.0266, 28.4595];
 

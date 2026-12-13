@@ -198,6 +198,14 @@ def create_app(
     if FRONTEND_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
+    @app.middleware("http")
+    async def add_fresh_ui_cache_headers(request: Any, call_next: Any) -> Any:
+        resp = await call_next(request)
+        path = request.url.path
+        if path in {"/", "/login", "/citizen", "/corporator", "/contractor"} or path.endswith((".js", ".css")):
+            resp.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return resp
+
     @app.get("/")
     def serve_root(civicloop_session: Optional[str] = Cookie(default=None)) -> RedirectResponse:
         session = verify_session_token(civicloop_session)

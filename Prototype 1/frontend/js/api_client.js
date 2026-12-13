@@ -1,7 +1,88 @@
 /**
- * Decoupled HTTP API client, session guard, theme persistence & toast helper.
+ * Decoupled HTTP API client, session guard, theme persistence, Web Audio tactile sound, & toast helper.
  * Shared cleanly across /login, /citizen, /corporator, and /contractor.
  */
+
+let _audioCtx = null;
+
+export function isSoundEnabled() {
+  try {
+    return localStorage.getItem("civicgram_sound") !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function setSoundEnabled(enabled) {
+  try {
+    localStorage.setItem("civicgram_sound", enabled ? "1" : "0");
+  } catch {}
+}
+
+export function playUiSound(kind = "tap") {
+  if (!isSoundEnabled()) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!_audioCtx) _audioCtx = new AudioCtx();
+    if (_audioCtx.state === "suspended") _audioCtx.resume();
+    const now = _audioCtx.currentTime;
+
+    if (kind === "success") {
+      [523.25, 783.99].forEach((freq, idx) => {
+        const osc = _audioCtx.createOscillator();
+        const gain = _audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.065);
+        gain.gain.setValueAtTime(0.045, now + idx * 0.065);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + idx * 0.065 + 0.14);
+        osc.connect(gain);
+        gain.connect(_audioCtx.destination);
+        osc.start(now + idx * 0.065);
+        osc.stop(now + idx * 0.065 + 0.15);
+      });
+      return;
+    }
+
+    if (kind === "error") {
+      const osc = _audioCtx.createOscillator();
+      const gain = _audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.exponentialRampToValueAtTime(130, now + 0.12);
+      gain.gain.setValueAtTime(0.055, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.13);
+      osc.connect(gain);
+      gain.connect(_audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.14);
+      return;
+    }
+
+    // Subtle crisp tactile button click ("tap")
+    const osc = _audioCtx.createOscillator();
+    const gain = _audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(680, now);
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.024);
+    gain.gain.setValueAtTime(0.042, now);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.026);
+    osc.connect(gain);
+    gain.connect(_audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.028);
+  } catch {}
+}
+
+if (typeof document !== "undefined" && !window.__civicgramSoundBound) {
+  window.__civicgramSoundBound = true;
+  document.addEventListener("pointerdown", (ev) => {
+    const target = ev.target && ev.target.closest("button, .btn, .nav-pill, .role-tab, .mode-tab, .star-btn, .ctx-item, .feed-row");
+    if (target && !target.disabled) {
+      playUiSound("tap");
+    }
+  }, { passive: true });
+}
 
 export async function apiJSON(url, options = {}) {
   const opts = { credentials: "same-origin", ...options };
@@ -28,7 +109,8 @@ export async function apiJSON(url, options = {}) {
   return data;
 }
 
-export function showToast(message, durationMs = 3600) {
+export function showToast(message, durationMs = 3600, soundKind = "success") {
+  if (soundKind) playUiSound(soundKind);
   let stack = document.getElementById("toastStack");
   if (!stack) {
     stack = document.createElement("div");

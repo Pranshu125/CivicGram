@@ -2,12 +2,14 @@ import {
   apiJSON,
   applyTheme,
   escapeHTML,
+  isSoundEnabled,
   logoutToLogin,
   requireRoleSession,
+  setSoundEnabled,
   showToast,
   toggleAndSaveTheme,
-} from "./api_client.js";
-import { SpatialGlassMap } from "./map_spatial.js";
+} from "./api_client.js?v=20261213c";
+import { SpatialGlassMap } from "./map_spatial.js?v=20261213c";
 
 let authState = null;
 let allIssues = [];
@@ -500,8 +502,9 @@ async function setupForms() {
       authState.session = res.session;
       authState.profile = res.profile;
       applyTheme(themeMode);
+      setSoundEnabled(document.getElementById("setSoundFx").checked);
       document.getElementById("citizenAliasBadge").textContent = authState.session.public_alias;
-      showToast("Privacy, theme & AI preferences saved.");
+      showToast("Privacy, sound, theme & AI preferences saved.");
     } catch (err) {
       showToast(err.message);
     }
@@ -523,6 +526,11 @@ async function init() {
   document.getElementById("setExifStrip").checked = p.default_exif_strip !== false;
   document.getElementById("setFaceBlur").checked = p.default_face_blur !== false;
   document.getElementById("setUseOllama").checked = p.use_ollama_ai !== false;
+  const soundChk = document.getElementById("setSoundFx");
+  if (soundChk) {
+    soundChk.checked = isSoundEnabled();
+    soundChk.addEventListener("change", () => setSoundEnabled(soundChk.checked));
+  }
 
   mapCtrl = new SpatialGlassMap({
     containerId: "citizenMapCanvas",
