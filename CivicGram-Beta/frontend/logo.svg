@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="obsidianBase" x1="16" y1="12" x2="240" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1E22"/>
+      <stop offset="52%" stop-color="#0B0B0D"/>
+      <stop offset="100%" stop-color="#000000"/>
+    </linearGradient>
+    <radialGradient id="glassSheen" cx="0.24" cy="0.16" r="0.78">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.22)"/>
+      <stop offset="48%" stop-color="rgba(255,255,255,0.05)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+    </radialGradient>
+    <linearGradient id="rimSilver" x1="12" y1="12" x2="244" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.58)"/>
+      <stop offset="50%" stop-color="rgba(255,255,255,0.12)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0.34)"/>
+    </linearGradient>
+    <linearGradient id="civicOuterC" x1="52" y1="52" x2="188" y2="204" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#D4D4D8"/>
+    </linearGradient>
+    <linearGradient id="civicInnerG" x1="80" y1="80" x2="178" y2="176" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4F4F5"/>
+      <stop offset="100%" stop-color="#A1A1AA"/>
+    </linearGradient>
+    <linearGradient id="civicTower" x1="120" y1="106" x2="120" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#D4D4D8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Monochrome Obsidian Refractive Squircle Base -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#obsidianBase)"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#glassSheen)"/>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="54.5" stroke="url(#rimSilver)" stroke-width="2.5"/>
+
+  <!-- Subtle Urban Orbit Grid -->
+  <circle cx="128" cy="128" r="94" stroke="rgba(255,255,255,0.08)" stroke-width="1.5" stroke-dasharray="4 8"/>
+
+  <!-- Outer "C" Ring: Civic Accountability Orbit (R=76, sw=16) -->
+  <path
+    d="M 182.7 180.8 A 76 76 0 1 1 166.0 62.2"
+    stroke="url(#civicOuterC)"
+    stroke-width="16"
+    stroke-linecap="round"
+  />
+
+  <!-- Social Media Signal ("Gram" Broadcast Pulse) at Top-Right Aperture -->
+  <circle cx="188" cy="82" r="6" fill="#4ADE80"/>
+  <path
+    d="M 194.3 68.4 A 15 15 0 0 1 202.9 83.3"
+    stroke="#FFFFFF"
+    stroke-width="5.5"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 199.0 58.4 A 26 26 0 0 1 213.9 84.3"
+    stroke="#A1A1AA"
+    stroke-width="5.5"
+    stroke-linecap="round"
+  />
+
+  <!-- Inner "G" Loop: Governance -> Contractor Action Bar (R=50, sw=14) -->
+  <path
+    d="M 168.5 98.6 A 50 50 0 1 0 178 128 H 157"
+    stroke="url(#civicInnerG)"
+    stroke-width="14"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- 3 Stepped Civic City Pillars (Citizen · Ward Desk · Contractor) -->
+  <rect x="99" y="124" width="10" height="24" rx="3" fill="url(#civicTower)" opacity="0.88"/>
+  <rect x="115" y="106" width="10" height="42" rx="3" fill="url(#civicTower)"/>
+  <rect x="131" y="116" width="10" height="32" rx="3" fill="url(#civicTower)" opacity="0.92"/>
+  <path d="M 97 153 H 143" stroke="rgba(255,255,255,0.34)" stroke-width="3" stroke-linecap="round"/>
+</svg>

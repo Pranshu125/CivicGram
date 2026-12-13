@@ -1,4 +1,4 @@
-import { apiJSON, initSavedTheme, isSoundEnabled, playUiSound, setSoundEnabled, toggleAndSaveTheme } from "./api_client.js?v=20261213c";
+import { apiJSON, initSavedTheme, playUiSound, setSoundEnabled, toggleAndSaveTheme } from "./api_client.js?v=20261213c";
 
 const ROLE_META = {
   Public: {
@@ -81,15 +81,10 @@ function updateThemeButton() {
   document.getElementById("themeToggleBtn").textContent = dark ? "Light" : "Dark";
 }
 
-function updateSoundButton() {
-  const btn = document.getElementById("soundToggleBtn");
-  if (btn) btn.textContent = isSoundEnabled() ? "Sound: On" : "Sound: Off";
-}
-
 async function init() {
+  setSoundEnabled(true);
   initSavedTheme(null);
   updateThemeButton();
-  updateSoundButton();
 
   const params = new URLSearchParams(window.location.search);
   const nextSlug = (params.get("next") || "").toLowerCase();
@@ -111,16 +106,6 @@ async function init() {
     await toggleAndSaveTheme(isAuthenticated);
     updateThemeButton();
   });
-
-  const soundBtn = document.getElementById("soundToggleBtn");
-  if (soundBtn) {
-    soundBtn.addEventListener("click", () => {
-      const next = !isSoundEnabled();
-      setSoundEnabled(next);
-      updateSoundButton();
-      if (next) playUiSound("tap");
-    });
-  }
 
   try {
     const me = await apiJSON("/api/auth/me");

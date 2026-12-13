@@ -137,7 +137,7 @@ export function applyTheme(themeMode) {
   const clean = themeMode === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", clean);
   try {
-    localStorage.setItem("civicloop_theme", clean);
+    localStorage.setItem("civicgram_theme", clean);
   } catch {}
   syncThemeButtons();
   return clean;
@@ -147,7 +147,7 @@ export function initSavedTheme(profile) {
   const fromProfile = profile && profile.theme_mode;
   let stored = "light";
   try {
-    stored = localStorage.getItem("civicloop_theme") || "light";
+    stored = localStorage.getItem("civicgram_theme") || "light";
   } catch {}
   return applyTheme(fromProfile || stored);
 }
