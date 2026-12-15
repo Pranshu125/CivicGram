@@ -1,3 +1,17 @@
+<div align="center">
+
+<a href="https://civicgram-pranshu125.vercel.app">
+  <img src="https://img.shields.io/badge/LIVE_PLATFORM-civicgram--pranshu125.vercel.app-0b151e?style=for-the-badge&logo=vercel&logoColor=10b981&labelColor=070e14" alt="Live CivicGram" />
+</a>
+<a href="https://demiurge-opus-pranshu125.vercel.app/projects/civicgram">
+  <img src="https://img.shields.io/badge/SHOWCASE-Demiurge.Opus-0b151e?style=for-the-badge&labelColor=070e14&color=0ea5e9" alt="Inspect on Demiurge.Opus" />
+</a>
+<a href="LICENSE">
+  <img src="https://img.shields.io/badge/License-MIT-0b151e?style=for-the-badge&labelColor=070e14&color=10b981" alt="MIT License" />
+</a>
+
+</div>
+
 # CivicGram — Turn Social Attention Into Tracked Local Action
 
 <p align="center">
